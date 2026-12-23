@@ -871,6 +871,10 @@
                pass straight through to whatever's actually beneath it. */
             pointer-events: none;
         }
+        #gameContainer.paused .star,
+        #gameContainer.paused .asteroid {
+            animation-play-state: paused;
+        }
         .asteroid-1 { background-image: url('https://raw.githubusercontent.com/TitanBusinessPros/The-Universe-Game/main/Asteroids/Asteroid-1.png'); }
         .asteroid-2 { background-image: url('https://raw.githubusercontent.com/TitanBusinessPros/The-Universe-Game/main/Asteroids/Asteroid-2.png'); }
 
@@ -1061,7 +1065,7 @@
                          TIMER", so a player reasonably kept assuming that's
                          literally all it did. Renamed to describe what it
                          actually does. -->
-                    <button onclick="togglePause()">⏸️ PAUSE GAME</button>
+                    <button class="pauseButton" onclick="togglePause()">⏸️ PAUSE GAME</button>
                 </div>
                 <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #00ff00;">
                     <h3 style="color: #ffff00;">GAME CONTROLS:</h3>
@@ -1158,6 +1162,7 @@
         </div>
 
         <div id="controls">
+            <button class="pauseButton" onclick="togglePause()">⏸️ PAUSE GAME</button>
             <button onclick="centerOnPlayer()">🏠 HOME</button>
             <button onclick="viewAll()">🗺️ VIEW ALL</button>
             <button onclick="confirmExitGame()" id="exitGameBtn">🚪 EXIT</button>
@@ -1509,7 +1514,7 @@
         let mapBackgroundWorldRect = null;
 
         function drawSpaceBackground() {
-            const t = Date.now() / 1000;
+            const t = visualTime / 1000;
 
             if (mapBackgroundLoaded && mapBackgroundImage && mapBackgroundWorldRect) {
                 // Direct report (round 1): tiling a sector's own map photo
@@ -2781,6 +2786,8 @@
         // step so behavior is unchanged on a typical 60Hz display - the speed
         // constants were always implicitly tuned assuming that rate.
         let frameDeltaTime = 1 / 60;
+        // Cosmetic effects use game time so the world looks still while paused.
+        let visualTime = Date.now();
 
         let mouseWorldX = 0;
         let mouseWorldY = 0;
@@ -2897,7 +2904,7 @@
         function fireLaserEffect(attackerType, startX, startY, endX, endY) {
             laserEffects.push({
                 startX, startY, endX, endY,
-                createdAt: Date.now(),
+                createdAt: visualTime,
                 duration: 2000,
                 color: getLaserColor(attackerType),
                 coreColor: LASER_CORE_COLORS[attackerType] || null
@@ -3513,7 +3520,7 @@
                 const screenX = (this.x - camera.x) * camera.zoom + canvas.width / 2;
                 const screenY = (this.y - camera.y) * camera.zoom + canvas.height / 2;
                 if (this.sprite && this.sprite.complete && this.sprite.naturalWidth > 0) {
-                    this.rotationAngle += this.rotationSpeed;
+                    if (!gameState.paused) this.rotationAngle += this.rotationSpeed;
                     const half = this.size * camera.zoom;
                     ctx.save();
                     ctx.translate(screenX, screenY);
@@ -3550,7 +3557,7 @@
             draw() {
                 const screenX = (this.x - camera.x) * camera.zoom + canvas.width / 2, screenY = (this.y - camera.y) * camera.zoom + canvas.height / 2;
                 if (this.sprite && this.sprite.complete && this.sprite.naturalWidth > 0) { ctx.drawImage(this.sprite, screenX - this.size*camera.zoom/2, screenY - this.size*camera.zoom/2, this.size*camera.zoom, this.size*camera.zoom); }
-                else { const pulse = Math.sin(Date.now()/300)*0.3+0.7; ctx.fillStyle = `rgba(255,0,0,${pulse})`; ctx.beginPath(); ctx.arc(screenX, screenY, this.size*camera.zoom, 0, Math.PI*2); ctx.fill();
+                else { const pulse = Math.sin(visualTime/300)*0.3+0.7; ctx.fillStyle = `rgba(255,0,0,${pulse})`; ctx.beginPath(); ctx.arc(screenX, screenY, this.size*camera.zoom, 0, Math.PI*2); ctx.fill();
                 ctx.strokeStyle = `rgba(255,50,50,${pulse})`; ctx.lineWidth = 2; for(let i=0;i<8;i++){const a=(i/8)*Math.PI*2;ctx.beginPath();ctx.moveTo(screenX+Math.cos(a)*this.size*camera.zoom,screenY+Math.sin(a)*this.size*camera.zoom);ctx.lineTo(screenX+Math.cos(a)*this.size*camera.zoom*1.5,screenY+Math.sin(a)*this.size*camera.zoom*1.5);ctx.stroke();} }
                 const barWidth=20,hpPercent=this.hp/this.maxHp; ctx.fillStyle="#ff0000";ctx.fillRect(screenX-barWidth/2,screenY-15,barWidth,3);ctx.fillStyle="#00ff00";ctx.fillRect(screenX-barWidth/2,screenY-15,barWidth*hpPercent,3);
             }
@@ -3601,7 +3608,7 @@
                 // the current zoom or how close the camera sits.
                 const half = Math.min(this.size * camera.zoom, Math.min(canvas.width, canvas.height) * GALAXY_LANDMARK_MAX_SCREEN_FRACTION);
                 if (this.sprite && this.sprite.complete && this.sprite.naturalWidth > 0) {
-                    this.rotationAngle += this.rotationSpeed;
+                    if (!gameState.paused) this.rotationAngle += this.rotationSpeed;
                     ctx.save();
                     ctx.translate(screenX, screenY);
                     ctx.rotate(this.rotationAngle);
@@ -3673,7 +3680,7 @@
         class Missile {
             constructor(startX,startY,targetX,targetY,countryId,damage=25,imageUrl=null){ this.id=nextMissileId++;this.x=startX;this.y=startY;this.targetX=targetX;this.targetY=targetY;this.countryId=countryId;this.damage=damage;this.speed=0.5;this.size=6;this.active=true;this.hp=10;this.maxHp=10;this.sprite=null;if(imageUrl){this.sprite=new Image();this.sprite.src=imageUrl;}this.angle=Math.atan2(targetY-startY,targetX-startX); }
             update(){ if(!this.active)return;const s=this.speed*frameDeltaTime*60;/* frame-rate-independent, see frameDeltaTime's declaration */this.x+=Math.cos(this.angle)*s;this.y+=Math.sin(this.angle)*s;const dx=this.targetX-this.x,dy=this.targetY-this.y;if(Math.sqrt(dx*dx+dy*dy)<10)this.active=false; }
-            draw(){ const screenX=(this.x-camera.x)*camera.zoom+canvas.width/2,screenY=(this.y-camera.y)*camera.zoom+canvas.height/2; if(this.sprite&&this.sprite.complete&&this.sprite.naturalWidth>0){ctx.save();ctx.translate(screenX,screenY);ctx.rotate(this.angle);ctx.drawImage(this.sprite,-this.size*camera.zoom/2,-this.size*camera.zoom/2,this.size*camera.zoom,this.size*camera.zoom);ctx.restore();}else{ const pulse=Math.sin(Date.now()/100)*0.3+0.7; ctx.fillStyle=`rgba(200,0,255,${pulse*0.4})`;ctx.beginPath();ctx.arc(screenX,screenY,this.size*camera.zoom*2,0,Math.PI*2);ctx.fill(); ctx.fillStyle=`rgba(220,50,255,${pulse*0.7})`;ctx.beginPath();ctx.arc(screenX,screenY,this.size*camera.zoom*1.5,0,Math.PI*2);ctx.fill(); ctx.fillStyle=`rgba(255,100,255,${pulse})`;ctx.beginPath();ctx.arc(screenX,screenY,this.size*camera.zoom,0,Math.PI*2);ctx.fill(); ctx.strokeStyle=`rgba(200,0,255,${pulse*0.5})`;ctx.lineWidth=2*camera.zoom;ctx.beginPath();ctx.moveTo(screenX,screenY);ctx.lineTo(screenX-Math.cos(this.angle)*20*camera.zoom,screenY-Math.sin(this.angle)*20*camera.zoom);ctx.stroke();} }
+            draw(){ const screenX=(this.x-camera.x)*camera.zoom+canvas.width/2,screenY=(this.y-camera.y)*camera.zoom+canvas.height/2; if(this.sprite&&this.sprite.complete&&this.sprite.naturalWidth>0){ctx.save();ctx.translate(screenX,screenY);ctx.rotate(this.angle);ctx.drawImage(this.sprite,-this.size*camera.zoom/2,-this.size*camera.zoom/2,this.size*camera.zoom,this.size*camera.zoom);ctx.restore();}else{ const pulse=Math.sin(visualTime/100)*0.3+0.7; ctx.fillStyle=`rgba(200,0,255,${pulse*0.4})`;ctx.beginPath();ctx.arc(screenX,screenY,this.size*camera.zoom*2,0,Math.PI*2);ctx.fill(); ctx.fillStyle=`rgba(220,50,255,${pulse*0.7})`;ctx.beginPath();ctx.arc(screenX,screenY,this.size*camera.zoom*1.5,0,Math.PI*2);ctx.fill(); ctx.fillStyle=`rgba(255,100,255,${pulse})`;ctx.beginPath();ctx.arc(screenX,screenY,this.size*camera.zoom,0,Math.PI*2);ctx.fill(); ctx.strokeStyle=`rgba(200,0,255,${pulse*0.5})`;ctx.lineWidth=2*camera.zoom;ctx.beginPath();ctx.moveTo(screenX,screenY);ctx.lineTo(screenX-Math.cos(this.angle)*20*camera.zoom,screenY-Math.sin(this.angle)*20*camera.zoom);ctx.stroke();} }
         }
 
         class Island {
@@ -3787,7 +3794,7 @@
             }
 
             draw() {
-                this.rotationAngle += this.rotationSpeed;
+                if (!gameState.paused) this.rotationAngle += this.rotationSpeed;
 
                 // Buildings orbit the planet's center in lockstep with its spin - same
                 // angle that rotates the body below. Recomputed every frame from each
@@ -4487,7 +4494,7 @@
                 // Subtle idle engine-glow pulse behind the sprite, even at a standstill,
                 // so units read as "alive" and not just static icons. Purely additive -
                 // drawn before the sprite, doesn't shift its position or hit area.
-                const idlePulse = 0.5 + 0.5 * Math.sin(Date.now() / 400 + this.idleSeed);
+                const idlePulse = 0.5 + 0.5 * Math.sin(visualTime / 400 + this.idleSeed);
                 ctx.beginPath();
                 ctx.fillStyle = `rgba(0, 200, 255, ${0.12 + idlePulse * 0.1})`;
                 ctx.arc(0, 0, size * (0.8 + idlePulse * 0.15), 0, Math.PI * 2);
@@ -4594,9 +4601,9 @@
         //   1. Stationed within collectRange of a live deposit -> fill its own cargo
         //      hold (capped at MINING_SHIP_MAX_CARGO) at the tech-boosted rate.
         //   2. Not near a live deposit and not full -> fly to the nearest live one.
-        //   3. Cargo full -> fly to its own country's harbor.
-        //   4. Close enough to the harbor -> unload into the treasury, then immediately
-        //      falls through to (2) the same frame, so it turns around with no delay.
+        //   3. Cargo full, or no live deposits remain -> fly home with the load.
+        //   4. Close enough to the harbor (or homeworld if it was destroyed) ->
+        //      unload into the treasury, then head to the next live deposit.
         function updateMiningAndResearch() {
             gameState.countries.forEach(country => {
                 country.updateResearch(frameDeltaTime);
@@ -4618,21 +4625,12 @@
                 country.units.forEach(unit => {
                     if (!unit.isMiningShip()) return;
 
-                    if (unit.miningCargo >= MINING_SHIP_MAX_CARGO) {
-                        const harborPos = country.island.getHarborWorldPosition();
-                        if (!harborPos) return; // no harbor built yet - hold cargo and wait rather than crash
-                        const distToHarbor = Math.hypot(unit.x - harborPos.x, unit.y - harborPos.y);
-                        if (distToHarbor > HARBOR_UNLOAD_RANGE) {
-                            unit.moveTo(harborPos.x, harborPos.y);
-                            return;
-                        }
-                        country.resources += unit.miningCargo;
-                        unit.miningCargo = 0;
-                        // falls through below to head straight back out, no wasted frame
-                    }
-
-                    const liveDeposit = resourceDeposits.find(d =>
-                        !d.isDepleted() && Math.hypot(unit.x - d.x, unit.y - d.y) <= collectRange);
+                    // Collect first so a hold that reaches 500 is ordered home on this
+                    // frame. A ship with a full hold skips collection until delivery.
+                    const liveDeposit = unit.miningCargo < MINING_SHIP_MAX_CARGO
+                        ? resourceDeposits.find(d => !d.isDepleted() &&
+                            Math.hypot(unit.x - d.x, unit.y - d.y) <= collectRange)
+                        : null;
                     if (liveDeposit) {
                         const amount = Math.min(
                             MINING_SHIP_MAX_CARGO - unit.miningCargo,
@@ -4641,7 +4639,27 @@
                         );
                         liveDeposit.resources -= amount;
                         unit.miningCargo += amount;
-                        return;
+                        if (liveDeposit.isDepleted()) {
+                            resourceDeposits.splice(resourceDeposits.indexOf(liveDeposit), 1);
+                        } else if (unit.miningCargo < MINING_SHIP_MAX_CARGO) {
+                            return;
+                        }
+                    }
+
+                    const moreResources = resourceDeposits.some(d => !d.isDepleted());
+                    // Bring home the final partial load too when every mine is empty.
+                    if (unit.miningCargo >= MINING_SHIP_MAX_CARGO ||
+                        (unit.miningCargo > 0 && !moreResources)) {
+                        // A destroyed harbor must not strand mined resources forever.
+                        const unloadPos = country.island.getHarborWorldPosition() || country.island;
+                        const distToHome = Math.hypot(unit.x - unloadPos.x, unit.y - unloadPos.y);
+                        if (distToHome > HARBOR_UNLOAD_RANGE) {
+                            unit.moveTo(unloadPos.x, unloadPos.y);
+                            return;
+                        }
+                        country.resources += unit.miningCargo;
+                        unit.miningCargo = 0;
+                        if (country === gameState.playerCountry) updateUI();
                     }
 
                     let nearest = null, nearestDist = Infinity;
@@ -4658,6 +4676,8 @@
                             nearest.x + Math.cos(angle) * MINING_SHIP_SPREAD_RADIUS,
                             nearest.y + Math.sin(angle) * MINING_SHIP_SPREAD_RADIUS
                         );
+                    } else {
+                        unit.moveTo(unit.x, unit.y);
                     }
                 });
             });
@@ -6900,6 +6920,7 @@
                 return;
             }
             gameState.paused = !gameState.paused;
+            document.getElementById('gameContainer').classList.toggle('paused', gameState.paused);
             updateUI();
         }
 
@@ -7534,7 +7555,7 @@
                 fogOfWarEnabled: fogOfWarEnabled,
                 camera: { x: camera.x, y: camera.y, zoom: camera.zoom },
                 spaceMines: spaceMines.map(m => ({ x: m.x, y: m.y, countryId: m.countryId, hp: m.hp })),
-                resourceDeposits: resourceDeposits.map(d => ({ x: d.x, y: d.y, resources: d.resources })),
+                resourceDeposits: resourceDeposits.filter(d => !d.isDepleted()).map(d => ({ x: d.x, y: d.y, resources: d.resources })),
                 countries: gameState.countries.map(c => ({
                     id: c.id,
                     resources: c.resources,
@@ -7649,6 +7670,7 @@
             if (saveData.resourceDeposits) {
                 resourceDeposits.length = 0;
                 saveData.resourceDeposits.forEach(d => {
+                    if (d.resources <= 0) return;
                     const dep = new ResourceDeposit(d.x, d.y, MINE_IMAGE_URL);
                     dep.resources = d.resources;
                     resourceDeposits.push(dep);
@@ -8396,6 +8418,11 @@
 
             const pauseControls = document.getElementById('pauseControls');
             if (pauseControls) pauseControls.style.display = canPause() ? '' : 'none';
+            document.querySelectorAll('.pauseButton').forEach(button => {
+                button.style.display = canPause() ? '' : 'none';
+                button.textContent = gameState.paused ? '▶️ RESUME GAME' : '⏸️ PAUSE GAME';
+                button.setAttribute('aria-pressed', String(gameState.paused));
+            });
 
             const counts = country.countUnits();
             
@@ -8960,6 +8987,8 @@
 
             updateDebugHud();
             updateTimer();
+            document.getElementById('gameContainer').classList.toggle('paused', gameState.paused);
+            if (!gameState.paused) visualTime += frameDeltaTime * 1000;
             
             ctx.fillStyle = '#000000';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -8975,8 +9004,8 @@
             for (let i = 0; i < 50; i++) {
                 ctx.beginPath();
                 ctx.arc(
-                    (Date.now() / 50 + i * 200) % MAP_WIDTH,
-                    (Date.now() / 70 + i * 150) % MAP_HEIGHT,
+                    (visualTime / 50 + i * 200) % MAP_WIDTH,
+                    (visualTime / 70 + i * 150) % MAP_HEIGHT,
                     40,
                     0,
                     Math.PI * 2
@@ -9015,7 +9044,7 @@
             }
 
             drawRadarPulses();
-            const now=Date.now();laserEffects=laserEffects.filter(l=>{const age=now-l.createdAt;if(age>l.duration)return false;const alpha=1-(age/l.duration);const base=l.color||DEFAULT_LASER_COLOR;const coreTarget=l.coreColor||'255,255,255';const c1=`rgba(${base},${alpha*0.3})`;const c2=`rgba(${blendToward(base,coreTarget,0.35)},${alpha*0.6})`;const c3=`rgba(${blendToward(base,coreTarget,0.65)},${alpha})`;ctx.strokeStyle=c1;ctx.lineWidth=12*camera.zoom;ctx.beginPath();ctx.moveTo(l.startX,l.startY);ctx.lineTo(l.endX,l.endY);ctx.stroke();ctx.strokeStyle=c2;ctx.lineWidth=6*camera.zoom;ctx.beginPath();ctx.moveTo(l.startX,l.startY);ctx.lineTo(l.endX,l.endY);ctx.stroke();ctx.strokeStyle=c3;ctx.lineWidth=2*camera.zoom;ctx.beginPath();ctx.moveTo(l.startX,l.startY);ctx.lineTo(l.endX,l.endY);ctx.stroke();return true;});
+            const now=visualTime;laserEffects=laserEffects.filter(l=>{const age=now-l.createdAt;if(age>l.duration)return false;const alpha=1-(age/l.duration);const base=l.color||DEFAULT_LASER_COLOR;const coreTarget=l.coreColor||'255,255,255';const c1=`rgba(${base},${alpha*0.3})`;const c2=`rgba(${blendToward(base,coreTarget,0.35)},${alpha*0.6})`;const c3=`rgba(${blendToward(base,coreTarget,0.65)},${alpha})`;ctx.strokeStyle=c1;ctx.lineWidth=12*camera.zoom;ctx.beginPath();ctx.moveTo(l.startX,l.startY);ctx.lineTo(l.endX,l.endY);ctx.stroke();ctx.strokeStyle=c2;ctx.lineWidth=6*camera.zoom;ctx.beginPath();ctx.moveTo(l.startX,l.startY);ctx.lineTo(l.endX,l.endY);ctx.stroke();ctx.strokeStyle=c3;ctx.lineWidth=2*camera.zoom;ctx.beginPath();ctx.moveTo(l.startX,l.startY);ctx.lineTo(l.endX,l.endY);ctx.stroke();return true;});
             if(!gameState.paused){spaceMines.forEach(mine=>{gameState.countries.forEach(country=>{country.units.forEach(unit=>{if(unit.isGroundUnit()&&unit.isInHarbor)return;const dx=unit.x-mine.x,dy=unit.y-mine.y,dist=Math.sqrt(dx*dx+dy*dy);if(dist<mine.detectionRange&&mine.countryId!==country.id){unit.hp-=Math.ceil(unit.hp*mine.damage);mine.hp=0;}});});});spaceMines=spaceMines.filter(m=>m.hp>0);}
             if(!gameState.paused){missiles.forEach(m=>{m.update();if(!m.active&&m.targetBuilding&&m.targetCountry&&!m.targetBuilding.destroyed)m.targetBuilding.takeDamage(m.damage, m.countryId);});missiles=missiles.filter(m=>m.active);}
 

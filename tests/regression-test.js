@@ -1318,11 +1318,11 @@ check('a deposit never goes negative and stops producing once depleted', () => {
     const island = new Island(0, 0, 0);
     const country = new Country(0, 'Drainer', '#ff0000', island, true);
     gameState.countries = [country];
-    const dep = new ResourceDeposit(0, 0);
+    const dep = new ResourceDeposit(500, 500);
     dep.resources = 10; // almost empty
     resourceDeposits.length = 0;
     resourceDeposits.push(dep);
-    const ship = new Unit(0, 0, 'miningship', 0);
+    const ship = new Unit(500, 500, 'miningship', 0);
     country.units = [ship];
 
     vm.runInContext('frameDeltaTime = 3600;', context); // would collect a lot more at full rate, only 10 left
@@ -1332,6 +1332,9 @@ check('a deposit never goes negative and stops producing once depleted', () => {
     if (dep.resources !== 0) problems.push(`expected the deposit to floor at 0, got ${dep.resources}`);
     if (!dep.isDepleted()) problems.push('expected isDepleted() to be true once resources hit 0');
     if (ship.miningCargo !== 10) problems.push(`expected the ship's cargo to gain only the remaining 10 (not the full-hour rate), got ${ship.miningCargo}`);
+    if (resourceDeposits.includes(dep)) problems.push('expected the depleted mine removed from the active map');
+    const harbor = island.getHarborWorldPosition();
+    if (ship.targetX !== harbor.x || ship.targetY !== harbor.y) problems.push('expected the final partial load sent home');
     return problems;
 });
 
@@ -1339,10 +1342,10 @@ check("a mining ship's cargo hold caps at MINING_SHIP_MAX_CARGO even with plenty
     const island = new Island(0, 0, 0);
     const country = new Country(0, 'CapTest', '#ff0000', island, true);
     gameState.countries = [country];
-    const dep = new ResourceDeposit(0, 0); // starts with DEPOSIT_STARTING_RESOURCES (5000) - plenty
+    const dep = new ResourceDeposit(500, 500); // starts with DEPOSIT_STARTING_RESOURCES (5000) - plenty
     resourceDeposits.length = 0;
     resourceDeposits.push(dep);
-    const ship = new Unit(0, 0, 'miningship', 0);
+    const ship = new Unit(500, 500, 'miningship', 0);
     country.units = [ship];
 
     vm.runInContext('frameDeltaTime = 36000;', context); // 10 hours in one tick - would be 6000 gold uncapped
@@ -1351,6 +1354,10 @@ check("a mining ship's cargo hold caps at MINING_SHIP_MAX_CARGO even with plenty
 
     if (ship.miningCargo !== MINING_SHIP_MAX_CARGO) {
         return [`expected cargo to cap at ${MINING_SHIP_MAX_CARGO}, got ${ship.miningCargo}`];
+    }
+    const harbor = island.getHarborWorldPosition();
+    if (ship.targetX !== harbor.x || ship.targetY !== harbor.y) {
+        return ['expected the full ship ordered home on the frame it reaches 500'];
     }
     return [];
 });
@@ -1402,6 +1409,36 @@ check('a full mining ship far from its harbor heads toward it instead of deliver
     if (country.resources !== startResources) problems.push('expected no delivery yet - the ship is nowhere near the harbor');
     if (ship.miningCargo !== MINING_SHIP_MAX_CARGO) problems.push('expected the ship to still be holding its full cargo');
     if (ship.targetX !== harborPos.x || ship.targetY !== harborPos.y) problems.push('expected the full ship to be ordered toward its own harbor');
+    return problems;
+});
+
+check('a mining ship completes the full 500-gold trip and starts another trip automatically', () => {
+    const problems = [];
+    const island = new Island(0, 0, 0);
+    const country = new Country(0, 'RoundTrip', '#ff0000', island, true);
+    gameState.countries = [country];
+    gameState.playerCountry = country;
+    const dep = new ResourceDeposit(500, 500);
+    resourceDeposits.length = 0;
+    resourceDeposits.push(dep);
+    const ship = new Unit(dep.x, dep.y, 'miningship', 0);
+    country.units = [ship];
+    const startingGold = country.resources;
+
+    vm.runInContext('frameDeltaTime = 3600;', context);
+    updateMiningAndResearch();
+    vm.runInContext('frameDeltaTime = 0.25;', context);
+    for (let i = 0; i < 200 && country.resources === startingGold; i++) {
+        ship.update();
+        updateMiningAndResearch();
+    }
+    vm.runInContext('frameDeltaTime = 1 / 60;', context);
+
+    if (country.resources !== startingGold + MINING_SHIP_MAX_CARGO) problems.push('expected 500 gold delivered after physically reaching home');
+    if (ship.miningCargo !== 0) problems.push('expected an empty hold after delivery');
+    if (Math.hypot(ship.targetX - dep.x, ship.targetY - dep.y) > MINING_SHIP_SPREAD_RADIUS + 0.01) {
+        problems.push('expected the ship sent back to the mine after unloading');
+    }
     return problems;
 });
 
@@ -7239,10 +7276,15 @@ check('gameLoop() freezes unit movement, mining income/research progress, and th
 
     const mover = new Unit(0, 0, 'stormbreaker', 0);
     mover.moveTo(5000, 5000); // already had a standing order before pausing
-    country.units = [mover];
+    const deposit = new ResourceDeposit(1000, 1000);
+    const miner = new Unit(deposit.x, deposit.y, 'miningship', 0);
+    resourceDeposits.push(deposit);
+    country.units = [mover, miner];
     country.resources = 1000;
     country.startResearch('mining_ops');
     const researchRemainingBefore = country.activeResearch.remaining;
+    const islandAngleBefore = island.rotationAngle;
+    const visualTimeBefore = vm.runInContext('visualTime', context);
     gameState.turnTimeRemaining = TURN_TIME_SECONDS;
     gameState.lastFrameTime = Date.now() - 2000; // pretend 2 real seconds already passed
 
@@ -7250,18 +7292,26 @@ check('gameLoop() freezes unit movement, mining income/research progress, and th
     for (let i = 0; i < 5; i++) gameLoop();
 
     if (mover.x !== 0 || mover.y !== 0) problems.push(`expected the unit not to move at all while paused, ended at (${mover.x}, ${mover.y})`);
+    if (miner.miningCargo !== 0 || deposit.resources !== DEPOSIT_STARTING_RESOURCES) problems.push('expected mining to stop while paused');
     if (!country.activeResearch || country.activeResearch.remaining !== researchRemainingBefore) {
         problems.push(`expected research's time-remaining unchanged while paused, went from ${researchRemainingBefore} to ${country.activeResearch && country.activeResearch.remaining}`);
     }
     if (gameState.turnTimeRemaining !== TURN_TIME_SECONDS) problems.push(`expected the turn countdown frozen while paused, got ${gameState.turnTimeRemaining}`);
+    if (island.rotationAngle !== islandAngleBefore) problems.push('expected planet rotation to freeze while paused');
+    if (vm.runInContext('visualTime', context) !== visualTimeBefore) problems.push('expected cosmetic animation time to freeze while paused');
+    if (!document.getElementById('gameContainer').classList.contains('paused')) problems.push('expected decorative CSS animation to be paused');
 
     gameState.paused = false;
     gameState.lastFrameTime = Date.now() - 2000;
     for (let i = 0; i < 5; i++) gameLoop();
 
     if (mover.x === 0 && mover.y === 0) problems.push('expected the unit to actually resume moving once unpaused (sanity check the harness can detect movement at all)');
+    if (miner.miningCargo <= 0) problems.push('expected mining to resume after unpausing');
+    if (island.rotationAngle === islandAngleBefore) problems.push('expected planet rotation to resume');
+    if (document.getElementById('gameContainer').classList.contains('paused')) problems.push('expected decorative CSS animation to resume');
 
     gameState.paused = false;
+    resourceDeposits.length = 0;
     return problems;
 });
 
@@ -7273,6 +7323,26 @@ check('the PAUSE button in #ui is no longer mislabeled "PAUSE TIMER" - it freeze
         return ['expected a togglePause() button still present and still mentioning PAUSE'];
     }
     return [];
+});
+
+check('pause controls show RESUME while paused and PAUSE after resuming', () => {
+    const problems = [];
+    const island = new Island(0, 0, 0);
+    const country = new Country(0, 'PauseControls', '#00ff00', island, true);
+    gameState.countries = [country];
+    gameState.playerCountry = country;
+    gameState.humanCountryIds = [0];
+    gameState.campaignActive = false;
+    gameState.paused = false;
+    updateUI();
+    const buttons = Array.from(document.querySelectorAll('.pauseButton'));
+    if (buttons.length !== 2) problems.push('expected pause buttons in both INFO and the visible game controls');
+
+    togglePause();
+    if (!gameState.paused || buttons.some(button => !button.textContent.includes('RESUME'))) problems.push('expected both controls to offer RESUME when paused');
+    togglePause();
+    if (gameState.paused || buttons.some(button => !button.textContent.includes('PAUSE'))) problems.push('expected both controls to offer PAUSE when running');
+    return problems;
 });
 
 // ---------- 34. In-game EXIT button with its own confirmation (2026-09-13) ----------
