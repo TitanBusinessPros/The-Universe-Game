@@ -3133,7 +3133,7 @@ check('buildSaveData() -> applySaveData() round-trips turn, resources, research,
     country.resources = 4321;
     country.researchedTech = new Set(['mining_ops', 'vessel_plating']);
     country.activeResearch = { id: 'improved_extraction', remaining: 42 };
-    country.island.buildings[0].hp = 3;
+    country.island.buildings[0].hp = 600;
     country.island.buildings[0].destroyed = false;
     country.island.buildings[1].destroyed = true;
 
@@ -3184,7 +3184,7 @@ check('buildSaveData() -> applySaveData() round-trips turn, resources, research,
     if (!restored.activeResearch || restored.activeResearch.id !== 'improved_extraction' || restored.activeResearch.remaining !== 42) {
         problems.push(`expected activeResearch restored, got ${JSON.stringify(restored.activeResearch)}`);
     }
-    if (restored.island.buildings[0].hp !== 3 || restored.island.buildings[0].destroyed !== false) {
+    if (restored.island.buildings[0].hp !== 600 || restored.island.buildings[0].destroyed !== false) {
         problems.push('expected building 0 hp/destroyed restored');
     }
     if (restored.island.buildings[1].destroyed !== true) problems.push('expected building 1 to remain destroyed after restore');
@@ -3218,6 +3218,37 @@ check('buildSaveData() -> applySaveData() round-trips turn, resources, research,
     if (!gameState.playerCountry || gameState.playerCountry.id !== 0 || !gameState.playerCountry.isPlayer) {
         problems.push('expected playerCountry re-identified from playerCountryId and marked isPlayer');
     }
+    return problems;
+});
+
+check('every planet building starts with 1000 HP, including the defense gun', () => {
+    const buildings = new Island(0, 0, 0).buildings;
+    const problems = [];
+    if (buildings.length !== 6) problems.push(`expected all six planet buildings, got ${buildings.length}`);
+    buildings.forEach((building, index) => {
+        if (building.hp !== 1000 || building.maxHp !== 1000) {
+            problems.push(`building ${index} has ${building.hp}/${building.maxHp} HP instead of 1000/1000`);
+        }
+    });
+    return problems;
+});
+
+check('version 2 saves scale old building health to the new 1000 HP maximum', () => {
+    const problems = [];
+    const country = new Country(0, 'OldSave', '#ff0000', new Island(0, 0, 0), true);
+    gameState.countries = [country];
+    gameState.playerCountry = country;
+    const oldSave = buildSaveData();
+    oldSave.version = 2;
+    oldSave.countries[0].buildings[0].hp = 3; // 3/5 -> 600/1000
+    oldSave.countries[0].buildings[5].hp = 10; // 10/20 -> 500/1000
+    oldSave.countries[0].buildings[1].hp = 0;
+    oldSave.countries[0].buildings[1].destroyed = true;
+    applySaveData(oldSave);
+    const buildings = gameState.countries[0].island.buildings;
+    if (buildings[0].hp !== 600) problems.push(`expected old 3/5 HP scaled to 600, got ${buildings[0].hp}`);
+    if (buildings[5].hp !== 500) problems.push(`expected old gun 10/20 HP scaled to 500, got ${buildings[5].hp}`);
+    if (buildings[1].hp !== 0 || !buildings[1].destroyed) problems.push('expected a destroyed building to stay destroyed');
     return problems;
 });
 
@@ -3607,10 +3638,13 @@ check('Country.defenseGunAttack() hits the nearest in-range enemy but leaves sam
     gameState.countries = [home, enemy];
 
     const defenseGun = homeIsland.getDefenseGun();
-    const inRangeEnemy = new Unit(defenseGun.range - 50, 0, 'stormbreaker', 1);
-    const outOfRangeEnemy = new Unit(defenseGun.range + 500, 0, 'stormbreaker', 1);
+    const gunX = homeIsland.x + defenseGun.x;
+    const gunY = homeIsland.y + defenseGun.y;
+    if (defenseGun.range !== 250) problems.push(`expected the defense gun's base range to be 250, got ${defenseGun.range}`);
+    const inRangeEnemy = new Unit(gunX + 250, gunY, 'stormbreaker', 1);
+    const outOfRangeEnemy = new Unit(gunX + 251, gunY, 'stormbreaker', 1);
     enemy.units = [inRangeEnemy, outOfRangeEnemy];
-    const ownUnit = new Unit(10, 0, 'stormbreaker', 0); // same team - must never be targeted
+    const ownUnit = new Unit(gunX + 10, gunY, 'stormbreaker', 0); // same team - must never be targeted
     home.units = [ownUnit];
 
     const hpBefore = { inRange: inRangeEnemy.hp, outOfRange: outOfRangeEnemy.hp, own: ownUnit.hp };
@@ -3627,6 +3661,36 @@ check('Country.defenseGunAttack() hits the nearest in-range enemy but leaves sam
     const hpAfterFirstShot = inRangeEnemy.hp;
     home.defenseGunAttack();
     if (inRangeEnemy.hp !== hpAfterFirstShot) problems.push('expected a second defenseGunAttack() this turn to do nothing (hasAttacked already true)');
+    return problems;
+});
+
+check('planet defense gun fires a green beam and uses the laser attack sound', () => {
+    const problems = [];
+    const home = new Country(0, 'LaserGun', '#ff0000', new Island(0, 0, 0), true);
+    const enemy = new Country(1, 'Target', '#00ff00', new Island(10000, 0, 1), false);
+    gameState.countries = [home, enemy];
+    gameState.playerCountry = home;
+    const gun = home.island.getDefenseGun();
+    const target = new Unit(home.island.x + gun.x + 100, home.island.y + gun.y, 'stormbreaker', 1);
+    enemy.units = [target];
+    vm.runInContext('laserEffects = []; this.__gunSoundCalls = []; this.__originalLaserSound = playLaserAttackSound; playLaserAttackSound = (a, t) => this.__gunSoundCalls.push([a, t]);', context);
+    try {
+        home.defenseGunAttack();
+        const effects = vm.runInContext('laserEffects', context);
+        const calls = vm.runInContext('this.__gunSoundCalls', context);
+        if (effects.length !== 1) problems.push(`expected one beam, got ${effects.length}`);
+        else {
+            const beam = effects[0];
+            if (beam.color !== '0,255,0') problems.push(`expected a green beam, got ${beam.color}`);
+            if (beam.startX !== home.island.x + gun.x || beam.startY !== home.island.y + gun.y ||
+                beam.endX !== target.x || beam.endY !== target.y) problems.push('expected the beam to start at the gun and end at its target');
+        }
+        if (calls.length !== 1 || calls[0][0] !== home.id || calls[0][1] !== enemy.id) {
+            problems.push(`expected the shared laser sound once for the gun's hit, got ${JSON.stringify(calls)}`);
+        }
+    } finally {
+        vm.runInContext('playLaserAttackSound = this.__originalLaserSound; laserEffects = [];', context);
+    }
     return problems;
 });
 
@@ -4423,7 +4487,7 @@ check('Fortified Defenses: +50% Defense Gun range and damage', () => {
     const problems = [];
 
     // Just past the un-fortified range - should be untouched until researched.
-    const farEnemy = new Unit(gun.range + 100, 0, 'stormbreaker', 1);
+    const farEnemy = new Unit(homeIsland.x + gun.x + 300, homeIsland.y + gun.y, 'stormbreaker', 1);
     enemy.units = [farEnemy];
     home.defenseGunAttack();
     if (farEnemy.hp !== farEnemy.maxHp) problems.push('expected the gun to miss a target just past its un-fortified range');
