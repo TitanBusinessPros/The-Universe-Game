@@ -690,39 +690,11 @@
         #legend.visible, #controls.visible, #uiToggle.visible {
             display: block;
         }
-        /* TEMPORARY diagnostic tool (2026-09-13) - see updateDebugHud(), called
-           unconditionally at the very top of gameLoop() every single frame,
-           BEFORE the gameState.paused check, so it can never itself be
-           silenced by whatever bug it's trying to catch. Added specifically
-           because a live, repeated report ("enemy ships still moving toward
-           my planet, resources keep going up") directly contradicts every
-           test run against the real deployed site (desktop and Android-
-           Chrome-emulated touch, both against production, both with real
-           wall-clock time) - since remote testing can't reproduce it, this
-           puts hard, live numbers on the player's own screen instead, to
-           screenshot/record at the moment it actually happens. Not a
-           "PAUSE GAME"-adjacent UI element - a separate, own display:none/
-           .visible pair (not folded into #legend/#controls/#uiToggle's
-           shared selector above) so it can be removed later without risking
-           that group's own regression check. Remove once the real cause is found. */
-        #debugHud {
-            display: none;
-        }
-        #debugHud.visible {
-            display: block;
-        }
-        #debugHud {
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            background: rgba(80, 0, 0, 0.9);
-            color: #00ff00;
-            font: bold 12px 'Courier New', monospace;
-            padding: 4px 8px;
-            z-index: 100000;
-            text-align: center;
-            pointer-events: none;
+        #radarContacts {
+            white-space: pre-line;
+            color: #99ffdd;
+            font-size: 11px;
+            margin: 10px 0;
         }
         #legend {
             /* Direct report: "The drop down timer on mobile disappears off
@@ -1053,6 +1025,8 @@
             
             <div id="infoTab" class="tab-content active">
                 <div id="countryInfo"></div>
+                <button id="buildRadarButton" onclick="buildRadar()">BUILD PLANET RADAR (250💰)</button>
+                <div id="radarContacts"></div>
                 <div id="pauseControls" style="margin-top: 15px;">
                     <!-- Direct, repeated report: "the pause button says pause
                          timer and it only pauses the timer" - togglePause()
@@ -1168,8 +1142,6 @@
             <button onclick="confirmExitGame()" id="exitGameBtn">🚪 EXIT</button>
         </div>
 
-        <!-- TEMPORARY diagnostic tool - see its CSS comment and updateDebugHud(). -->
-        <div id="debugHud"></div>
         
         <div id="campaignObjectivesPanel">
             <div id="campaignObjectivesHeader" onclick="toggleCampaignObjectives()">
@@ -1341,7 +1313,6 @@
             document.getElementById('legend').classList.add('visible');
             document.getElementById('controls').classList.add('visible');
             document.getElementById('uiToggle').classList.add('visible');
-            document.getElementById('debugHud').classList.add('visible');
             // Direct request: warn before leaving/closing the tab while a
             // real match is in progress, on purpose or by accident - reset
             // here (the one shared entry point every mode reaches) so a
@@ -1824,6 +1795,22 @@
                 prereq: null,
                 description: "Doubles a Mining Ship's collection range, so it doesn't need to sit exactly on top of a deposit to work it."
             },
+            planet_radar_2: {
+                name: 'Planet Radar II',
+                cost: 500,
+                timeSeconds: 90,
+                prereq: null,
+                requiresRadar: true,
+                description: 'Upgrades a built Planet Radar from 1,000 to 2,500 range.'
+            },
+            planet_radar_3: {
+                name: 'Planet Radar III',
+                cost: 1000,
+                timeSeconds: 120,
+                prereq: 'planet_radar_2',
+                requiresRadar: true,
+                description: 'Upgrades a built Planet Radar from 2,500 to 5,000 range.'
+            },
             // Defense Cannon range/HP chain (2026-09-12, per direct request) -
             // a 4-node prereq chain, same shape as Mining Operations', taking
             // every cannon from its base 500 range/200 HP up to 2500/300 once
@@ -1893,6 +1880,48 @@
             'cannon': 'warfactory'
         };
         const PRODUCTION_BUILDING_LABELS = { harbor: 'Harbor', marinebase: 'Marine Base', warfactory: 'War Factory' };
+        const PLANET_RADAR_COST = 250;
+        const PLANET_RADAR_RANGES = [0, 1000, 2500, 5000];
+
+        function getPlanetRadarRange(country) {
+            if (!country || !country.island.getRadar()) return 0;
+            if (country.researchedTech.has('planet_radar_3')) return PLANET_RADAR_RANGES[3];
+            if (country.researchedTech.has('planet_radar_2')) return PLANET_RADAR_RANGES[2];
+            return PLANET_RADAR_RANGES[1];
+        }
+
+        function getPlanetRadarContacts(country) {
+            const range = getPlanetRadarRange(country);
+            if (!range) return [];
+            const contacts = [];
+            gameState.countries.forEach(enemy => {
+                if (enemy.team === country.team) return;
+                enemy.units.forEach(unit => {
+                    if (unit.hp <= 0 || !unit.isVessel()) return;
+                    const centerDistance = Math.hypot(unit.x - country.island.x, unit.y - country.island.y);
+                    if (centerDistance <= range) {
+                        contacts.push({ enemy, unit, centerDistance,
+                            distanceToPlanet: Math.max(0, Math.round(centerDistance - country.island.collisionSize)) });
+                    }
+                });
+            });
+            return contacts.sort((a, b) => a.centerDistance - b.centerDistance);
+        }
+
+        function updateRadarContacts() {
+            const el = document.getElementById('radarContacts');
+            const country = gameState.playerCountry;
+            if (!el || !country) return;
+            const range = getPlanetRadarRange(country);
+            const contacts = getPlanetRadarContacts(country);
+            const lines = !range ? ['Planet Radar: not built.']
+                : [`Planet Radar: ${range.toLocaleString()} range`,
+                    ...(contacts.length ? contacts.map(contact =>
+                        `${contact.enemy.name} ${contact.unit.type}: ${contact.distanceToPlanet.toLocaleString()} units to planet`
+                    ) : ['No enemy ships detected.'])];
+            const report = lines.join('\n');
+            if (el.textContent !== report) el.textContent = report;
+        }
 
         // Shared with Unit.canAttackBuildings() below (single source of truth - see
         // its own comment on the AI build-weighting fix that reads this same list)
@@ -3749,6 +3778,19 @@
                 return this.buildings.find(b => b.isResearchLab && !b.destroyed);
             }
 
+            getRadar() {
+                return this.buildings.find(b => b.name === 'Planet Radar' && !b.destroyed);
+            }
+
+            ensureRadar() {
+                let radar = this.buildings.find(b => b.name === 'Planet Radar');
+                if (!radar) {
+                    radar = new Building('Planet Radar', 85 * PLANET_SCALE, -35 * PLANET_SCALE);
+                    this.buildings.push(radar);
+                }
+                return radar;
+            }
+
             getMarineBase() {
                 return this.buildings.find(b => b.isMarineBase && !b.destroyed);
             }
@@ -3885,7 +3927,7 @@
                             ctx.drawImage(structSprite, building.x, building.y, size[0], size[1]);
                         } else {
                             const colors = ['#333', '#555', '#444', '#666', '#777', '#ff0000'];
-                            ctx.fillStyle = colors[idx] || '#888';
+                            ctx.fillStyle = building.name === 'Planet Radar' ? '#00aacc' : (colors[idx] || '#888');
                             ctx.fillRect(building.x, building.y, size[0], size[1]);
                             ctx.strokeStyle = '#000';
                             ctx.lineWidth = 2;
@@ -4610,7 +4652,9 @@
         //      unload into the treasury, then head to the next live deposit.
         function updateMiningAndResearch() {
             gameState.countries.forEach(country => {
+                const finishingResearch = !!country.activeResearch;
                 country.updateResearch(frameDeltaTime);
+                if (finishingResearch && !country.activeResearch && country === gameState.playerCountry) updateUI();
                 // Improved Extraction (+50%) and Deep Mining (a further tier on top of
                 // it, prereq-gated in TECH_TREE) both boost mining rate - 100 -> 150 ->
                 // 200/hour. Deep Mining requires Improved Extraction already, so this
@@ -4692,6 +4736,10 @@
                 attackerCountry.units.forEach(unit => {
                     const order = unit.attackMoveTarget;
                     if (!order) return;
+                    if (attackerCountry.isPlayer && unit.isVessel()) {
+                        unit.attackMoveTarget = null;
+                        return;
+                    }
                     if (unit.frozenTurns > 0) return;
 
                     let targetX, targetY, targetValid = false;
@@ -4743,6 +4791,41 @@
                     }
                 });
             });
+        }
+
+        function autoFirePlayerShips() {
+            let hit = false;
+            gameState.countries.filter(c => c.isPlayer).forEach(country => {
+                country.units.forEach(ship => {
+                    if (!ship.isVessel() || ship.hp <= 0 || ship.hasAttacked || ship.frozenTurns > 0 ||
+                        ship.trappedByBlackHole || ship.isMiningShip()) return;
+                    const range = ship.getRange();
+                    if (range <= 0 || ship.getAttackPower() <= 0) return;
+                    let closest = null;
+                    let closestDistance = Infinity;
+                    gameState.countries.forEach(enemy => {
+                        if (enemy.team === country.team) return;
+                        enemy.units.forEach(target => {
+                            if (target.hp <= 0 || !target.isVessel() || !ship.canAttackUnit(target)) return;
+                            const distance = Math.hypot(target.x - ship.x, target.y - ship.y);
+                            if (distance < range && distance < closestDistance) {
+                                closest = target;
+                                closestDistance = distance;
+                            }
+                        });
+                    });
+                    if (!closest) return;
+                    fireLaserEffect(ship.type, ship.x, ship.y, closest.x, closest.y);
+                    playLaserAttackSound(ship.countryId, closest.countryId);
+                    closest.hp -= ship.getAttackPower();
+                    ship.hasAttacked = true;
+                    hit = true;
+                });
+            });
+            if (hit) {
+                gameState.countries.forEach(c => { c.units = c.units.filter(u => u.hp > 0); });
+                updateUI();
+            }
         }
 
         class Country {
@@ -4816,10 +4899,20 @@
                 if (!tech) return false;
                 if (this.researchedTech.has(techId)) return false;
                 if (tech.prereq && !this.researchedTech.has(tech.prereq)) return false;
+                if (tech.requiresRadar && !this.island.getRadar()) return false;
                 if (!this.island.getResearchLab()) return false;
                 if (this.resources < tech.cost) return false;
                 this.resources -= tech.cost;
                 this.activeResearch = { id: techId, remaining: tech.timeSeconds };
+                return true;
+            }
+
+            buildRadar() {
+                if (this.island.getRadar() || this.resources < PLANET_RADAR_COST) return false;
+                this.resources -= PLANET_RADAR_COST;
+                const radar = this.island.ensureRadar();
+                radar.hp = radar.maxHp;
+                radar.destroyed = false;
                 return true;
             }
 
@@ -5468,6 +5561,7 @@
                     const available = Object.keys(TECH_TREE).filter(id =>
                         !this.researchedTech.has(id) &&
                         (!TECH_TREE[id].prereq || this.researchedTech.has(TECH_TREE[id].prereq)) &&
+                        (!TECH_TREE[id].requiresRadar || this.island.getRadar()) &&
                         this.resources >= TECH_TREE[id].cost
                     );
                     if (available.length > 0) {
@@ -7013,6 +7107,19 @@
             document.getElementById('actionMode').style.display = 'block';
         }
 
+        function buildRadar() {
+            if (gameState.paused) {
+                alert('Game is paused - unpause to build.');
+                return;
+            }
+            if (!gameState.playerCountry.buildRadar()) {
+                alert(gameState.playerCountry.island.getRadar() ? 'Planet Radar already built.' : 'Not enough resources!');
+                return;
+            }
+            updateUI();
+            updateRadarContacts();
+        }
+
         function researchTech(techId) {
             if (gameState.paused) {
                 alert('Game is paused - unpause to research.');
@@ -7708,6 +7815,8 @@
                 // crashing on undefined.
                 country.exploredRegions = savedCountry.exploredRegions || country.exploredRegions;
 
+                country.island.buildings = country.island.buildings.filter(b => b.name !== 'Planet Radar');
+                if (savedCountry.buildings.some(b => b.name === 'Planet Radar')) country.island.ensureRadar();
                 savedCountry.buildings.forEach((savedBuilding, bIdx) => {
                     const building = country.island.buildings[bIdx];
                     if (building) {
@@ -8470,6 +8579,12 @@
             }
             
             document.getElementById('countryInfo').innerHTML = infoHtml;
+            const radarButton = document.getElementById('buildRadarButton');
+            if (radarButton) {
+                radarButton.disabled = !!country.island.getRadar() || country.resources < PLANET_RADAR_COST;
+                radarButton.textContent = country.island.getRadar() ? 'PLANET RADAR BUILT' : `BUILD PLANET RADAR (${PLANET_RADAR_COST}💰)`;
+            }
+            updateRadarContacts();
 
             let unitsHtml = '';
             if (country.units.length === 0) {
@@ -8554,7 +8669,8 @@
                     return;
                 }
                 const prereqMet = !tech.prereq || country.researchedTech.has(tech.prereq);
-                const disabled = !prereqMet || !!country.activeResearch || country.resources < tech.cost;
+                const disabled = !prereqMet || (tech.requiresRadar && !country.island.getRadar()) ||
+                    !!country.activeResearch || country.resources < tech.cost;
                 html += `
                     <div class="stat">
                         <strong>${tech.name}</strong> (${tech.cost}💰, ${tech.timeSeconds}s)<br>
@@ -8955,55 +9071,9 @@
             ctx.restore();
         }
 
-        // TEMPORARY diagnostic tool (2026-09-13, see #debugHud's own CSS
-        // comment for why) - called unconditionally as the very first thing
-        // in gameLoop(), every single frame, BEFORE the gameState.paused
-        // gate below, so this readout itself can never be silenced by
-        // whatever the real bug turns out to be. Tracks the nearest enemy
-        // unit's distance to the player's own homeworld, resampled once per
-        // real second, so "Δ/s" makes it immediately obvious whether
-        // anything is actually closing the distance right now - if pause is
-        // truly holding, this reads exactly "+0.0" no matter how long you
-        // wait. debugFrameCount incrementing at all proves the loop itself
-        // is alive (rules out "the whole tab froze" as a separate question
-        // from "is the SIMULATION paused").
-        let debugFrameCount = 0;
-        let debugLastSampleTime = 0;
-        let debugLastNearestDist = null;
-        let debugDistDeltaPerSec = 0;
-        function updateDebugHud() {
-            debugFrameCount++;
-            const el = document.getElementById('debugHud');
-            if (!el || !gameState.playerCountry) return;
-            const home = gameState.playerCountry.island;
-            let nearestDist = null;
-            gameState.countries.forEach(c => {
-                if (c.id === gameState.playerCountry.id) return;
-                c.units.forEach(u => {
-                    const d = Math.hypot(u.x - home.x, u.y - home.y);
-                    if (nearestDist === null || d < nearestDist) nearestDist = d;
-                });
-            });
-            const now = Date.now();
-            if (now - debugLastSampleTime > 1000) {
-                if (nearestDist !== null && debugLastNearestDist !== null) {
-                    debugDistDeltaPerSec = nearestDist - debugLastNearestDist;
-                }
-                debugLastNearestDist = nearestDist;
-                debugLastSampleTime = now;
-            }
-            const deltaText = (debugDistDeltaPerSec >= 0 ? '+' : '') + debugDistDeltaPerSec.toFixed(1);
-            el.textContent = `DEBUG  Frame:${debugFrameCount}  PAUSED:${gameState.paused ? 'YES' : 'NO'}  `
-                + `Turn:${gameState.turn} (${Math.ceil(gameState.turnTimeRemaining)}s)  `
-                + `Resources:${Math.floor(gameState.playerCountry.resources)}  `
-                + `NearestEnemy:${nearestDist !== null ? Math.round(nearestDist) : 'n/a'}u (Δ/s:${deltaText})`;
-            el.style.color = gameState.paused ? '#00ff00' : '#ffff00';
-        }
-
         function gameLoop() {
             if (!gameState.gameStarted) return;
 
-            updateDebugHud();
             updateTimer();
             document.getElementById('gameContainer').classList.toggle('paused', gameState.paused);
             if (!gameState.paused) visualTime += frameDeltaTime * 1000;
@@ -9057,9 +9127,11 @@
             if (!gameState.paused) {
                 updateBlackHoles(frameDeltaTime);
                 processAttackMoveOrders();
+                autoFirePlayerShips();
                 updateMiningAndResearch();
                 updateFogOfWar();
             }
+            updateRadarContacts();
 
             drawRadarPulses();
             const now=visualTime;laserEffects=laserEffects.filter(l=>{const age=now-l.createdAt;if(age>l.duration)return false;const alpha=1-(age/l.duration);const base=l.color||DEFAULT_LASER_COLOR;const coreTarget=l.coreColor||'255,255,255';const c1=`rgba(${base},${alpha*0.3})`;const c2=`rgba(${blendToward(base,coreTarget,0.35)},${alpha*0.6})`;const c3=`rgba(${blendToward(base,coreTarget,0.65)},${alpha})`;ctx.strokeStyle=c1;ctx.lineWidth=12*camera.zoom;ctx.beginPath();ctx.moveTo(l.startX,l.startY);ctx.lineTo(l.endX,l.endY);ctx.stroke();ctx.strokeStyle=c2;ctx.lineWidth=6*camera.zoom;ctx.beginPath();ctx.moveTo(l.startX,l.startY);ctx.lineTo(l.endX,l.endY);ctx.stroke();ctx.strokeStyle=c3;ctx.lineWidth=2*camera.zoom;ctx.beginPath();ctx.moveTo(l.startX,l.startY);ctx.lineTo(l.endX,l.endY);ctx.stroke();return true;});
@@ -9373,8 +9445,8 @@
                             // Same deal here - land the hit if already in range, but either
                             // way keep a standing order to engage this target so out-of-range
                             // attackers actually close in and fight instead of stalling.
-                            attacker.attackMoveTarget = { kind: 'unit', unit: closestTarget };
-                            if (attackDist >= attacker.getRange()) {
+                            if (!attacker.isVessel()) attacker.attackMoveTarget = { kind: 'unit', unit: closestTarget };
+                            if (attackDist >= attacker.getRange() && !attacker.isVessel()) {
                                 attacker.moveTo(closestTarget.x, closestTarget.y);
                                 anyChaseIssued = true;
                             }

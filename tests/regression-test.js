@@ -127,7 +127,7 @@ if (failures.length > 0) {
 }
 
 vm.runInContext(
-    'this.__test = { Country, Island, Unit, Building, gameState, setDifficulty, DIFFICULTY_PRESETS, checkGameOver, switchToNextHumanSeat, ResourceDeposit, resourceDeposits, updateMiningAndResearch, spawnResourceDeposits, TECH_TREE, UNIT_TECH_REQUIREMENTS, UNIT_BUILDING_REQUIREMENTS, PRODUCTION_BUILDING_LABELS, DEPOSIT_INCOME_PER_HOUR, GalaxyCore, galaxyCores, spawnGalaxyCore, healNearGalaxyCores, GALAXY_CORE_SIZE, GALAXY_CORE_HEAL_RANGE, GALAXY_CORE_HEAL_PERCENT, spawnGalaxyBounty, awardGalaxyBounty, GALAXY_BOUNTY_SIZE, GALAXY_BOUNTY_GOLD_PER_ROUND, GALAXY_BOUNTY_MIN_SHIPS, GALAXY_BOUNTY_QUALIFY_RANGE, introMusic, INTRO_MUSIC_URL, setSoundEnabled, enableSoundAutomatically, enterGameplay, toggleSound, playLaserAttackSound, LASER_SOUND_URL, playHomeUnderAttackSound, HOME_UNDER_ATTACK_SOUND_URL, playEndgameSound, ENDGAME_SOUND_URL, showGameOver, BlackHole, blackHoles, spawnBlackHole, updateBlackHoles, BLACK_HOLE_SIZE, BLACK_HOLE_MAX_HP, BLACK_HOLE_SPEED, BLACK_HOLE_CAPTURE_RANGE, BLACK_HOLE_IMAGE_URL, DEPOSIT_STARTING_RESOURCES, DEPOSIT_COLLECT_RANGE, DEPOSIT_SIZE_RATIO, MINING_SHIP_COLLECT_AMOUNT, MINING_SHIP_COLLECT_INTERVAL_SECONDS, MINING_SHIP_MAX_CARGO, MINING_SHIP_SPREAD_RADIUS, GALAXY_SPACING_SCALE, MAP_WIDTH, MAP_HEIGHT, canvas, canPause, togglePause, buildUnit, researchTech, COUNTRY_BONUSES, updateUI, UNIT_SPEEDS, AUTOSAVE_KEY, openSingleMapSetup, closeSingleMapSetup, startGame, closeVideo, buildCampaignStages, buildStageObjectives, selectCampaignNation, startCampaignStage, showCampaignStageComplete, saveCampaignProgress, clearCampaignProgress, resumeCampaign, campaignCountryName, CAMPAIGN_KEY, lifetimeStats, saveLifetimeStats, applySaveData, buildSaveData, autoSaveGame, spaceMines, missiles, laserEffects, camera, TURN_TIME_SECONDS, COUNTRY_NAMES, COUNTRY_COLORS, openCampaignNationSelect, closeCampaignNationSelect, CAMPAIGN_ALIEN_WAVES, CAMPAIGN_OUTPOST_COUNTS, continueFromAutosave, startHotSeatGame, switchTab, selectUnit, deselectAllUnits, selectMultipleUnits, setActionMode, cancelAction, centerOnPlayer, chooseDifficulty, isOnMinimap, minimapToWorld, worldToMinimap, getGalaxyBounds, minimapBounds, MINIMAP_WIDTH, MINIMAP_HEIGHT, MINIMAP_MARGIN_TOP, MINIMAP_MARGIN_RIGHT, HARBOR_LOAD_RANGE, HARBOR_UNLOAD_RANGE, TROOP_PICKUP_RANGE, formatTime, updateUnitInspector, hasRadarDetection, queueImageLoad, makeStarLayer, describeCountryBonus, describeCountryBonusHTML, processAttackMoveOrders, toggleUI, viewAll, updateTimer, nextTurn, buildResearchStatusHtml, openInstructions, loadSprites, clearAutosave, showCampaignBriefing, beginCampaignFromBriefing, campaignNationPosition, campaignAlienPosition, campaignOutpostPosition, spawnCampaignGarrison, playUIClickSound, toggleCampaignObjectives, toggleLegend, updateCampaignObjectivesPanel, openStatsScreen, closeStatsScreen, getLaserColor, lightenRgb, fireLaserEffect, LASER_COLORS, DEFAULT_LASER_COLOR, getEffectiveSightRange, getHomeDefenseVisionRange, HOME_DEFENSE_VISION_RANGE, UNIT_SIGHT_RANGE, RADAR_SIGHT_RANGE, createSpaceElements, drawSpaceBackground, whenImagesReady, spaceElements, loadMineImage, mineImage, assignAttackTargets, guaranteeNearestAttackersForHumans, reassignEliminatedAttackTargets, pickAssignedTarget, AI_HUNT_PLAYER_BIAS, AI_HUNT_RADIUS, randomSpreadPosition, PLANET_MIN_SEPARATION, farthestPlanetRadius, GALAXY_LANDMARK_CORNER_DIR, PLANET_SPREAD_MULTIPLIER, nearestMinimapLandmark, spawnHotsun, damageNearHotsun, HOTSUN_IMAGE_URL, HOTSUN_SIZE, HOTSUN_RADIATION_RANGE, HOTSUN_DAMAGE_PERCENT, PLANET_SCALE, updateFogOfWar, toggleFogOfWar, drawMinimap, isPointRevealed, revealRegion, drawFogOfWarOverlay, isGroundUnitInCargo, BUILDING_ATTACKER_TYPES, ctx, MAP_CONFIGS, openMapSelect, closeMapSelect, chooseMap, populateMapGrid, showMapDetails, closeMapDetails, applyMapBackground, spaceBackgroundImage, SPACE_BACKGROUND_URL, MAP_IMAGE_URLS, RAIDER_PACK_TYPES, RAIDER_PACK_SIZE, RAIDER_PACK_BASE_ID, spawnAlienRaiderPacks, clearAlienRaiderPacks, ALIEN_ONLY_UNIT_TYPES, FELISGATHER_COUNT, FELISGATHER_HP, FELISGATHER_CONVERT_RANGE, FELISGATHER_ID, spawnFelisgathers, clearFelisgathers, MAP_PLANET_LAYOUTS, MAP_LAYOUT_LABELS, sampleLayoutCandidate, spreadPositionForLayout, repositionPlanetsForMap, GALAXY_LANDMARK_MAX_SCREEN_FRACTION, isNamedNationId, getCannonTier, initiateCannonPlacement, blendToward, LASER_CORE_COLORS, CANNON_COST, CANNON_BASE_RANGE, CANNON_RANGE_STEP, CANNON_RANGE_TIERS, CANNON_BASE_HP, CANNON_HP_STEP, CANNON_DAMAGE_PERCENT, CANNON_PLACEMENT_MAX_RANGE, CANNON_VISIBILITY_RANGE, gameLoop, confirmExitGame, updateDebugHud };',
+    'this.__test = { Country, Island, Unit, Building, gameState, setDifficulty, DIFFICULTY_PRESETS, checkGameOver, switchToNextHumanSeat, ResourceDeposit, resourceDeposits, updateMiningAndResearch, spawnResourceDeposits, TECH_TREE, UNIT_TECH_REQUIREMENTS, UNIT_BUILDING_REQUIREMENTS, PRODUCTION_BUILDING_LABELS, DEPOSIT_INCOME_PER_HOUR, GalaxyCore, galaxyCores, spawnGalaxyCore, healNearGalaxyCores, GALAXY_CORE_SIZE, GALAXY_CORE_HEAL_RANGE, GALAXY_CORE_HEAL_PERCENT, spawnGalaxyBounty, awardGalaxyBounty, GALAXY_BOUNTY_SIZE, GALAXY_BOUNTY_GOLD_PER_ROUND, GALAXY_BOUNTY_MIN_SHIPS, GALAXY_BOUNTY_QUALIFY_RANGE, introMusic, INTRO_MUSIC_URL, setSoundEnabled, enableSoundAutomatically, enterGameplay, toggleSound, playLaserAttackSound, LASER_SOUND_URL, playHomeUnderAttackSound, HOME_UNDER_ATTACK_SOUND_URL, playEndgameSound, ENDGAME_SOUND_URL, showGameOver, BlackHole, blackHoles, spawnBlackHole, updateBlackHoles, BLACK_HOLE_SIZE, BLACK_HOLE_MAX_HP, BLACK_HOLE_SPEED, BLACK_HOLE_CAPTURE_RANGE, BLACK_HOLE_IMAGE_URL, DEPOSIT_STARTING_RESOURCES, DEPOSIT_COLLECT_RANGE, DEPOSIT_SIZE_RATIO, MINING_SHIP_COLLECT_AMOUNT, MINING_SHIP_COLLECT_INTERVAL_SECONDS, MINING_SHIP_MAX_CARGO, MINING_SHIP_SPREAD_RADIUS, GALAXY_SPACING_SCALE, MAP_WIDTH, MAP_HEIGHT, canvas, canPause, togglePause, buildUnit, researchTech, COUNTRY_BONUSES, updateUI, UNIT_SPEEDS, AUTOSAVE_KEY, openSingleMapSetup, closeSingleMapSetup, startGame, closeVideo, buildCampaignStages, buildStageObjectives, selectCampaignNation, startCampaignStage, showCampaignStageComplete, saveCampaignProgress, clearCampaignProgress, resumeCampaign, campaignCountryName, CAMPAIGN_KEY, lifetimeStats, saveLifetimeStats, applySaveData, buildSaveData, autoSaveGame, spaceMines, missiles, laserEffects, camera, TURN_TIME_SECONDS, COUNTRY_NAMES, COUNTRY_COLORS, openCampaignNationSelect, closeCampaignNationSelect, CAMPAIGN_ALIEN_WAVES, CAMPAIGN_OUTPOST_COUNTS, continueFromAutosave, startHotSeatGame, switchTab, selectUnit, deselectAllUnits, selectMultipleUnits, setActionMode, cancelAction, centerOnPlayer, chooseDifficulty, isOnMinimap, minimapToWorld, worldToMinimap, getGalaxyBounds, minimapBounds, MINIMAP_WIDTH, MINIMAP_HEIGHT, MINIMAP_MARGIN_TOP, MINIMAP_MARGIN_RIGHT, HARBOR_LOAD_RANGE, HARBOR_UNLOAD_RANGE, TROOP_PICKUP_RANGE, formatTime, updateUnitInspector, hasRadarDetection, queueImageLoad, makeStarLayer, describeCountryBonus, describeCountryBonusHTML, processAttackMoveOrders, toggleUI, viewAll, updateTimer, nextTurn, buildResearchStatusHtml, openInstructions, loadSprites, clearAutosave, showCampaignBriefing, beginCampaignFromBriefing, campaignNationPosition, campaignAlienPosition, campaignOutpostPosition, spawnCampaignGarrison, playUIClickSound, toggleCampaignObjectives, toggleLegend, updateCampaignObjectivesPanel, openStatsScreen, closeStatsScreen, getLaserColor, lightenRgb, fireLaserEffect, LASER_COLORS, DEFAULT_LASER_COLOR, getEffectiveSightRange, getHomeDefenseVisionRange, HOME_DEFENSE_VISION_RANGE, UNIT_SIGHT_RANGE, RADAR_SIGHT_RANGE, createSpaceElements, drawSpaceBackground, whenImagesReady, spaceElements, loadMineImage, mineImage, assignAttackTargets, guaranteeNearestAttackersForHumans, reassignEliminatedAttackTargets, pickAssignedTarget, AI_HUNT_PLAYER_BIAS, AI_HUNT_RADIUS, randomSpreadPosition, PLANET_MIN_SEPARATION, farthestPlanetRadius, GALAXY_LANDMARK_CORNER_DIR, PLANET_SPREAD_MULTIPLIER, nearestMinimapLandmark, spawnHotsun, damageNearHotsun, HOTSUN_IMAGE_URL, HOTSUN_SIZE, HOTSUN_RADIATION_RANGE, HOTSUN_DAMAGE_PERCENT, PLANET_SCALE, updateFogOfWar, toggleFogOfWar, drawMinimap, isPointRevealed, revealRegion, drawFogOfWarOverlay, isGroundUnitInCargo, BUILDING_ATTACKER_TYPES, ctx, MAP_CONFIGS, openMapSelect, closeMapSelect, chooseMap, populateMapGrid, showMapDetails, closeMapDetails, applyMapBackground, spaceBackgroundImage, SPACE_BACKGROUND_URL, MAP_IMAGE_URLS, RAIDER_PACK_TYPES, RAIDER_PACK_SIZE, RAIDER_PACK_BASE_ID, spawnAlienRaiderPacks, clearAlienRaiderPacks, ALIEN_ONLY_UNIT_TYPES, FELISGATHER_COUNT, FELISGATHER_HP, FELISGATHER_CONVERT_RANGE, FELISGATHER_ID, spawnFelisgathers, clearFelisgathers, MAP_PLANET_LAYOUTS, MAP_LAYOUT_LABELS, sampleLayoutCandidate, spreadPositionForLayout, repositionPlanetsForMap, GALAXY_LANDMARK_MAX_SCREEN_FRACTION, isNamedNationId, getCannonTier, initiateCannonPlacement, blendToward, LASER_CORE_COLORS, CANNON_COST, CANNON_BASE_RANGE, CANNON_RANGE_STEP, CANNON_RANGE_TIERS, CANNON_BASE_HP, CANNON_HP_STEP, CANNON_DAMAGE_PERCENT, CANNON_PLACEMENT_MAX_RANGE, CANNON_VISIBILITY_RANGE, gameLoop, confirmExitGame, autoFirePlayerShips, getPlanetRadarRange, getPlanetRadarContacts, updateRadarContacts, buildRadar };',
     context,
     { filename: 'grab-refs.js' }
 );
@@ -170,7 +170,7 @@ const {
     GALAXY_LANDMARK_MAX_SCREEN_FRACTION, isNamedNationId, getCannonTier, initiateCannonPlacement, blendToward,
     LASER_CORE_COLORS, CANNON_COST, CANNON_BASE_RANGE, CANNON_RANGE_STEP, CANNON_RANGE_TIERS, CANNON_BASE_HP,
     CANNON_HP_STEP, CANNON_DAMAGE_PERCENT, CANNON_PLACEMENT_MAX_RANGE, CANNON_VISIBILITY_RANGE,
-    gameLoop, confirmExitGame, updateDebugHud,
+    gameLoop, confirmExitGame, autoFirePlayerShips, getPlanetRadarRange, getPlanetRadarContacts, updateRadarContacts, buildRadar,
 } = context.__test;
 
 // ---------- Test data: the full combat unit roster ----------
@@ -953,7 +953,7 @@ check('loadSprites() queued exactly one image per non-null SPRITE_URLS entry (al
 check('processAttackMoveOrders() closes the distance on an out-of-range target and fires once in range', () => {
     const problems = [];
     const attackerIsland = new Island(0, 0, 0);
-    const attacker = new Country(0, 'Attacker', '#ff0000', attackerIsland, true);
+    const attacker = new Country(0, 'Attacker', '#ff0000', attackerIsland, false);
     const targetIsland = new Island(50000, 50000, 1);
     const defender = new Country(1, 'Defender', '#00ff00', targetIsland, false);
     gameState.countries = [attacker, defender];
@@ -4340,14 +4340,15 @@ check('a player-issued attack fires a colored laser for the attacker\'s own type
 //    the actual live code path (getMaxHP/getAttackPower/defenseGunAttack/
 //    etc.), not by re-deriving the expected number and hoping it matches.
 
-check('TECH_TREE now has 17 nodes, all required by the schema guardrail above are present', () => {
+check('TECH_TREE includes the two Planet Radar upgrades', () => {
     const ids = Object.keys(TECH_TREE);
     const expectedNew = ['reinforced_hulls', 'aerial_superiority', 'extended_sensors', 'fortified_defenses',
         'rapid_repair', 'deep_mining', 'expanded_cargo', 'advanced_shipyards', 'warp_drive', 'deposit_scanner',
         // Defense Cannon range/HP chain (2026-09-12) - see getCannonTier().
-        'cannon_range_1', 'cannon_range_2', 'cannon_range_3', 'cannon_range_4'];
+        'cannon_range_1', 'cannon_range_2', 'cannon_range_3', 'cannon_range_4',
+        'planet_radar_2', 'planet_radar_3'];
     const problems = [];
-    if (ids.length !== 17) problems.push(`expected 17 total nodes (3 original + 10 + 4 cannon tiers), got ${ids.length}`);
+    if (ids.length !== 19) problems.push(`expected 19 total nodes, got ${ids.length}`);
     expectedNew.forEach(id => { if (!TECH_TREE[id]) problems.push(`missing new node "${id}"`); });
     return problems;
 });
@@ -5249,7 +5250,7 @@ check('processAttackMoveOrders() plays the laser sound when the active player\'s
         gameState.countries = [player, enemy];
         gameState.playerCountry = player;
 
-        const attacker = makeUnit('deepglider', 0);
+        const attacker = makeUnit('blazefalcon', 0);
         const target = makeUnit('deepglider', 1);
         target.x = attacker.x + 10; target.y = attacker.y; // well within range
         player.units = [attacker];
@@ -7506,76 +7507,79 @@ check('#exitGameBtn lives inside #controls, alongside HOME/VIEW ALL - always vis
     return [];
 });
 
-// ---------- 36. TEMPORARY diagnostic tool: #debugHud (2026-09-13) ----------
-//    Added specifically because a live, repeated report ("enemy ships still
-//    moving toward my planet, resources keep going up [while paused]")
-//    directly contradicts every test above and every live-site test run
-//    against production (desktop and Android-Chrome-emulated touch, both
-//    with real wall-clock time, not manually-stepped frames) - remote
-//    testing cannot reproduce it, so this puts hard, live numbers on the
-//    player's own screen to screenshot/record at the moment it happens.
-//    Remove this whole section (and #debugHud/updateDebugHud themselves)
-//    once the real cause is found.
-
-check('updateDebugHud() increments a frame counter and reports the live paused/turn/resources/nearest-enemy-distance state into #debugHud\'s text every call', () => {
+check('player ships fire once at the nearest enemy vessel in range without chasing it', () => {
     const problems = [];
-    const island = new Island(0, 0, 1);
-    const player = new Country(0, 'DebugHudPlayer', '#00ff00', island, true);
-    const enemyIsland = new Island(1000, 0, 1);
-    const enemy = new Country(1, 'DebugHudEnemy', '#ff0000', enemyIsland, false);
-    const enemyShip = new Unit(500, 0, 'stormbreaker', 1); // 500 units from player's homeworld at (0,0)
-    enemy.units = [enemyShip];
+    const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
+    const enemy = new Country(1, 'Enemy', '#ff0000', new Island(10000, 0, 1), false);
     gameState.countries = [player, enemy];
     gameState.playerCountry = player;
-    gameState.turn = 7;
-    gameState.turnTimeRemaining = 42.4;
-    gameState.paused = true;
-
-    updateDebugHud();
-    const hud = document.getElementById('debugHud');
-    const text1 = hud.textContent;
-    if (!/PAUSED:YES/.test(text1)) problems.push(`expected "PAUSED:YES" while gameState.paused is true, got: ${text1}`);
-    if (!/Turn:7/.test(text1)) problems.push(`expected "Turn:7", got: ${text1}`);
-    if (!/NearestEnemy:500u/.test(text1)) problems.push(`expected the enemy ship's real distance (500u) reported, got: ${text1}`);
-
     gameState.paused = false;
-    updateDebugHud();
-    const text2 = hud.textContent;
-    if (!/PAUSED:NO/.test(text2)) problems.push(`expected "PAUSED:NO" once gameState.paused is false, got: ${text2}`);
-
-    const frameMatch1 = text1.match(/Frame:(\d+)/);
-    const frameMatch2 = text2.match(/Frame:(\d+)/);
-    if (!frameMatch1 || !frameMatch2 || Number(frameMatch2[1]) !== Number(frameMatch1[1]) + 1) {
-        problems.push(`expected the frame counter to increment by exactly 1 across these two calls, got ${frameMatch1 && frameMatch1[1]} then ${frameMatch2 && frameMatch2[1]}`);
-    }
-
-    gameState.paused = false;
+    const ship = new Unit(0, 0, 'stormbreaker', 0);
+    const near = new Unit(50, 0, 'deepglider', 1);
+    const far = new Unit(110, 0, 'deepglider', 1);
+    const aircraft = new Unit(10, 0, 'blazefalcon', 1);
+    player.units = [ship];
+    enemy.units = [far, near, aircraft];
+    const nearHp = near.hp, farHp = far.hp, aircraftHp = aircraft.hp;
+    autoFirePlayerShips();
+    if (near.hp !== nearHp - ship.getAttackPower()) problems.push('nearest enemy ship was not hit');
+    if (far.hp !== farHp || aircraft.hp !== aircraftHp) problems.push('a farther or non-ship target was hit');
+    if (ship.targetX !== 0 || ship.targetY !== 0 || ship.x !== 0 || ship.y !== 0) problems.push('auto-fire moved the player ship');
+    autoFirePlayerShips();
+    if (near.hp !== nearHp - ship.getAttackPower()) problems.push('ship fired twice in one turn');
+    ship.attackMoveTarget = { kind: 'unit', unit: far };
+    processAttackMoveOrders();
+    if (ship.attackMoveTarget !== null || ship.targetX !== 0) problems.push('player ship kept an attack chase order');
     return problems;
 });
 
-check('gameLoop() calls updateDebugHud() as the very first thing, unconditionally - before the gameState.paused check, so this diagnostic can never itself be silenced by whatever bug it exists to catch', () => {
-    const fnMatch = script.match(/function gameLoop\(\)\s*\{[\s\S]{0,200}/);
-    if (!fnMatch) return ['could not find gameLoop() in the source'];
-    if (!/function gameLoop\(\)\s*\{\s*if \(!gameState\.gameStarted\) return;\s*updateDebugHud\(\);/.test(fnMatch[0])) {
-        return ['expected updateDebugHud() to be the first call inside gameLoop(), right after the gameStarted guard and before anything paused-related'];
-    }
-    return [];
-});
-
-check('#debugHud has its own separate display:none/.visible CSS pair (not folded into #legend/#controls/#uiToggle\'s shared selector), so it can be removed later without risking that group\'s own regression check above', () => {
+check('Planet Radar costs 250 and detects enemy ships at 1,000/2,500/5,000 range after its upgrades', () => {
+    // Island.ensureRadar() is exercised by construction and save/load restoration below.
     const problems = [];
-    if (!/#debugHud\s*\{\s*display:\s*none;\s*\}/.test(html)) problems.push('expected a standalone "#debugHud { display: none; }" rule');
-    if (!/#debugHud\.visible\s*\{\s*display:\s*block;\s*\}/.test(html)) problems.push('expected a standalone "#debugHud.visible { display: block; }" rule');
-    if (/#legend,\s*#controls,\s*#uiToggle,\s*#debugHud/.test(html)) problems.push('expected #debugHud NOT to be folded into the #legend/#controls/#uiToggle shared selector');
+    const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
+    const enemy = new Country(1, 'Enemy', '#ff0000', new Island(10000, 0, 1), false);
+    gameState.countries = [player, enemy];
+    gameState.playerCountry = player;
+    player.resources = 249;
+    if (player.buildRadar()) problems.push('radar built without 250 gold');
+    if (player.startResearch('planet_radar_2')) problems.push('radar upgrade started before radar was built');
+    player.resources = 2000;
+    if (!player.buildRadar() || player.resources !== 1750) problems.push('radar did not cost exactly 250 gold');
+    if (player.buildRadar()) problems.push('a duplicate radar was built');
+    if (getPlanetRadarRange(player) !== 1000) problems.push('base radar range is not 1,000');
+    enemy.units = [new Unit(950, 0, 'deepglider', 1), new Unit(2400, 0, 'stormbreaker', 1),
+        new Unit(4900, 0, 'wavecrusher', 1), new Unit(100, 0, 'blazefalcon', 1)];
+    let contacts = getPlanetRadarContacts(player);
+    if (contacts.length !== 1 || contacts[0].distanceToPlanet !== 700) problems.push('base radar contacts or distance to planet are wrong');
+    updateRadarContacts();
+    if (!document.getElementById('radarContacts').textContent.includes('700 units to planet')) problems.push('radar panel does not show distance remaining');
+    if (player.startResearch('planet_radar_3')) problems.push('level III started before level II');
+    if (!player.startResearch('planet_radar_2') || player.resources !== 1250) problems.push('level II did not cost exactly 500 gold');
+    player.updateResearch(90);
+    if (getPlanetRadarRange(player) !== 2500 || getPlanetRadarContacts(player).length !== 2) problems.push('level II did not extend detection to 2,500');
+    if (!player.startResearch('planet_radar_3') || player.resources !== 250) problems.push('level III did not cost exactly 1,000 gold');
+    player.updateResearch(120);
+    if (getPlanetRadarRange(player) !== 5000 || getPlanetRadarContacts(player).length !== 3) problems.push('level III did not extend detection to 5,000');
+    const save = buildSaveData();
+    const restored = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
+    const restoredEnemy = new Country(1, 'Enemy', '#ff0000', new Island(10000, 0, 1), false);
+    gameState.countries = [restored, restoredEnemy];
+    gameState.playerCountry = restored;
+    applySaveData(save);
+    if (getPlanetRadarRange(restored) !== 5000 || !restored.island.getRadar()) problems.push('radar or its research did not survive save/load');
+    const radar = restored.island.getRadar();
+    radar.hp = 0;
+    radar.destroyed = true;
+    if (getPlanetRadarRange(restored) !== 0 || getPlanetRadarContacts(restored).length !== 0) problems.push('destroyed radar still detects ships');
+    const oldSave = buildSaveData();
+    oldSave.countries[0].buildings = oldSave.countries[0].buildings.filter(b => b.name !== 'Planet Radar');
+    applySaveData(oldSave);
+    if (restored.island.buildings.some(b => b.name === 'Planet Radar')) problems.push('loading a save without radar kept a newer radar building');
     return problems;
 });
 
-check('enterGameplay() reveals #debugHud, the same shared entry point as #legend/#controls/#uiToggle', () => {
-    document.getElementById('debugHud').classList.remove('visible');
-    enterGameplay();
-    const problems = document.getElementById('debugHud').classList.contains('visible') ? [] : ['expected enterGameplay() to reveal #debugHud'];
-    return problems;
-});
+check('the temporary debug frame is removed from the page', () =>
+    html.includes('id="debugHud"') || script.includes('updateDebugHud') ? ['debug HUD still exists'] : []);
 
 report();
 process.exit(failures.length > 0 ? 1 : 0);
