@@ -1237,14 +1237,13 @@ check('Country.countUnits() tallies units by type', () => {
 });
 
 // ---------- 11. Economy: starting resources ----------
-//    Supremacy-style redesign gives every nation 1000 to start (was 100) so
-//    early buildUnit() calls aren't blocked while research/mining ramp up.
+//    Every nation starts with 2000 so early builds and research are affordable.
 
-check('a freshly-created Country starts with 1000 resources', () => {
+check('a freshly-created Country starts with 2000 resources', () => {
     const island = new Island(0, 0, 0);
     const country = new Country(0, 'FreshStart', '#ff0000', island, true);
-    if (country.resources !== 1000) {
-        return [`expected a new Country to start with 1000 resources, got ${country.resources}`];
+    if (country.resources !== 2000) {
+        return [`expected a new Country to start with 2000 resources, got ${country.resources}`];
     }
     return [];
 });
@@ -7530,6 +7529,32 @@ check('player ships fire once at the nearest enemy vessel in range without chasi
     ship.attackMoveTarget = { kind: 'unit', unit: far };
     processAttackMoveOrders();
     if (ship.attackMoveTarget !== null || ship.targetX !== 0) problems.push('player ship kept an attack chase order');
+    return problems;
+});
+
+check('Planet Radar I is prominent in INFO and RESEARCH, and both tabs show contacts', () => {
+    const problems = [];
+    const info = document.getElementById('infoTab');
+    const research = document.getElementById('researchTab');
+    if (info.children[1].id !== 'buildRadarButton') problems.push('INFO does not place the Radar I button above the long country summary');
+    if (research.children[1].id !== 'researchBuildRadarButton') problems.push('RESEARCH does not place the Radar I button above the tech list');
+    const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
+    const enemy = new Country(1, 'Enemy', '#ff0000', new Island(10000, 0, 1), false);
+    enemy.units = [new Unit(950, 0, 'deepglider', 1)];
+    gameState.countries = [player, enemy];
+    gameState.playerCountry = player;
+    gameState.campaignActive = false;
+    gameState.paused = false;
+    gameState.selectedUnits = [];
+    updateUI();
+    if (!document.getElementById('buildRadarButton').textContent.includes('PLANET RADAR I')) problems.push('INFO build button does not name Radar I');
+    if (!document.getElementById('researchBuildRadarButton').textContent.includes('PLANET RADAR I')) problems.push('RESEARCH build button does not name Radar I');
+    buildRadar();
+    if (player.resources !== 1750) problems.push('Radar I did not spend 250 from the new 2000 starting gold');
+    if (!document.getElementById('buildRadarButton').disabled || !document.getElementById('researchBuildRadarButton').disabled) problems.push('Radar I build buttons did not update after construction');
+    if (!document.getElementById('radarContacts').textContent.includes('Planet Radar I: 1,000 range')) problems.push('Radar I status and range are not shown');
+    if (!document.getElementById('radarContacts').textContent.includes('700 units to planet') ||
+        !document.getElementById('researchRadarContacts').textContent.includes('700 units to planet')) problems.push('both tabs do not show the radar contact distance');
     return problems;
 });
 

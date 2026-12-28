@@ -690,7 +690,7 @@
         #legend.visible, #controls.visible, #uiToggle.visible {
             display: block;
         }
-        #radarContacts {
+        #radarContacts, #researchRadarContacts {
             white-space: pre-line;
             color: #99ffdd;
             font-size: 11px;
@@ -1024,9 +1024,10 @@
             </div>
             
             <div id="infoTab" class="tab-content active">
-                <div id="countryInfo"></div>
-                <button id="buildRadarButton" onclick="buildRadar()">BUILD PLANET RADAR (250💰)</button>
+                <h3>PLANET RADAR:</h3>
+                <button id="buildRadarButton" class="buildRadarButton" onclick="buildRadar()">BUILD PLANET RADAR I (250💰)</button>
                 <div id="radarContacts"></div>
+                <div id="countryInfo"></div>
                 <div id="pauseControls" style="margin-top: 15px;">
                     <!-- Direct, repeated report: "the pause button says pause
                          timer and it only pauses the timer" - togglePause()
@@ -1130,6 +1131,9 @@
             </div>
 
             <div id="researchTab" class="tab-content">
+                <h3>PLANET RADAR I:</h3>
+                <button id="researchBuildRadarButton" class="buildRadarButton" onclick="buildRadar()">BUILD PLANET RADAR I (250💰)</button>
+                <div id="researchRadarContacts"></div>
                 <h3>RESEARCH LAB:</h3>
                 <div id="researchStatus"></div>
             </div>
@@ -1909,18 +1913,21 @@
         }
 
         function updateRadarContacts() {
-            const el = document.getElementById('radarContacts');
+            const panels = [document.getElementById('radarContacts'),
+                document.getElementById('researchRadarContacts')].filter(Boolean);
             const country = gameState.playerCountry;
-            if (!el || !country) return;
+            if (!panels.length || !country) return;
             const range = getPlanetRadarRange(country);
             const contacts = getPlanetRadarContacts(country);
-            const lines = !range ? ['Planet Radar: not built.']
-                : [`Planet Radar: ${range.toLocaleString()} range`,
+            const tier = country.researchedTech.has('planet_radar_3') ? 'III'
+                : (country.researchedTech.has('planet_radar_2') ? 'II' : 'I');
+            const lines = !range ? ['Planet Radar I: not built.']
+                : [`Planet Radar ${tier}: ${range.toLocaleString()} range`,
                     ...(contacts.length ? contacts.map(contact =>
                         `${contact.enemy.name} ${contact.unit.type}: ${contact.distanceToPlanet.toLocaleString()} units to planet`
                     ) : ['No enemy ships detected.'])];
             const report = lines.join('\n');
-            if (el.textContent !== report) el.textContent = report;
+            panels.forEach(el => { if (el.textContent !== report) el.textContent = report; });
         }
 
         // Shared with Unit.canAttackBuildings() below (single source of truth - see
@@ -4834,7 +4841,7 @@
                 this.name = name;
                 this.color = color;
                 this.island = island;
-                this.resources = 1000;
+                this.resources = 2000;
                 this.resourceRate = 50;
                 this.units = [];
                 this.isPlayer = isPlayer;
@@ -8579,11 +8586,12 @@
             }
             
             document.getElementById('countryInfo').innerHTML = infoHtml;
-            const radarButton = document.getElementById('buildRadarButton');
-            if (radarButton) {
-                radarButton.disabled = !!country.island.getRadar() || country.resources < PLANET_RADAR_COST;
-                radarButton.textContent = country.island.getRadar() ? 'PLANET RADAR BUILT' : `BUILD PLANET RADAR (${PLANET_RADAR_COST}💰)`;
-            }
+            document.querySelectorAll('.buildRadarButton').forEach(button => {
+                button.disabled = !!country.island.getRadar() || country.resources < PLANET_RADAR_COST;
+                button.textContent = country.island.getRadar()
+                    ? 'PLANET RADAR I BUILT'
+                    : `${country.island.buildings.some(b => b.name === 'Planet Radar') ? 'REBUILD' : 'BUILD'} PLANET RADAR I (${PLANET_RADAR_COST}💰)`;
+            });
             updateRadarContacts();
 
             let unitsHtml = '';
