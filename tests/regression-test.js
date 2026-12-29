@@ -1164,10 +1164,9 @@ check('buildResearchStatusHtml() reflects a destroyed lab, idle research, and ac
     const island = new Island(0, 0, 0);
     const country = new Country(0, 'ResearchHtmlTest', '#ff0000', island, true);
 
-    const lab = island.getResearchLab();
-    lab.destroyed = true;
-    if (!/Research Lab destroyed/.test(buildResearchStatusHtml(country))) problems.push('expected the destroyed-lab message when there is no working lab');
-    lab.destroyed = false;
+    const lab = island.buildings.find(b => b.isResearchLab);
+    if (!/Build or rebuild the Research Lab/.test(buildResearchStatusHtml(country))) problems.push('expected the unbuilt-lab message');
+    country.buildResearchLab();
 
     let html = buildResearchStatusHtml(country);
     if (!/No active research/.test(html)) problems.push('expected "No active research" with nothing in progress');
@@ -1178,6 +1177,35 @@ check('buildResearchStatusHtml() reflects a destroyed lab, idle research, and ac
     if (!html.includes('Researching') || !html.includes(TECH_TREE.mining_ops.name) || !html.includes('13s remaining')) {
         problems.push(`expected the active-research line (rounded up to 13s), got: ${html.slice(0, 200)}`);
     }
+    return problems;
+});
+
+check('Research Lab costs 100 gold, pauses research when destroyed, and resumes after rebuilding', () => {
+    const problems = [];
+    const country = new Country(0, 'LabTest', '#00ff00', new Island(0, 0, 0), true);
+    gameState.countries = [country];
+    gameState.playerCountry = country;
+    gameState.paused = false;
+    const lab = country.island.buildings.find(b => b.isResearchLab);
+    if (country.island.getResearchLab() || country.startResearch('mining_ops')) problems.push('unbuilt lab allowed research');
+    country.resources = 99;
+    if (country.buildResearchLab()) problems.push('lab built without 100 gold');
+    country.resources = 100;
+    context.buildResearchLab();
+    if (!country.island.getResearchLab() || country.resources !== 0) problems.push('lab UI action did not spend exactly 100 gold');
+    country.resources = 1000;
+    if (!country.startResearch('mining_ops')) problems.push('built lab did not allow research');
+    const remaining = country.activeResearch?.remaining;
+    lab.takeDamage(2000);
+    if (country.island.getResearchLab() || country.startResearch('vessel_plating')) problems.push('destroyed lab offered research');
+    country.updateResearch(30);
+    if (country.activeResearch?.remaining !== remaining) problems.push('research progressed without a working lab');
+    if (!country.buildResearchLab() || country.resources !== 1000 - TECH_TREE.mining_ops.cost - 100) problems.push('lab rebuild did not cost 100 gold');
+    country.updateResearch(30);
+    if (country.activeResearch?.remaining !== remaining - 30) problems.push('research did not resume after rebuilding');
+    const chart = buildResearchStatusHtml(country);
+    if (!chart.includes('class="research-chart"') || !chart.includes('TIER 4') ||
+        Object.values(TECH_TREE).some(tech => !chart.includes(tech.name))) problems.push('horizontal chart omitted stages or research nodes');
     return problems;
 });
 
@@ -1616,6 +1644,7 @@ check('buildUnit blocks a tech-gated unit type until its research is complete', 
     const island = new Island(0, 0, 0);
     const country = new Country(0, 'Researcher', '#ff0000', island, true);
     gameState.countries = [country];
+    country.buildResearchLab();
 
     if (country.canBuildUnit('miningship')) problems.push('expected miningship to be locked before research');
     if (country.buildUnit('miningship')) problems.push('expected buildUnit(miningship) to fail before research, but it succeeded');
@@ -1640,6 +1669,7 @@ check('startResearch() refuses a second concurrent node, insufficient funds, and
     if (country.startResearch('mining_ops')) problems.push('expected startResearch to fail with insufficient resources');
 
     country.resources = 1000;
+    country.buildResearchLab();
     if (!country.startResearch('mining_ops')) problems.push('expected startResearch to succeed with enough resources and an intact lab');
     if (country.startResearch('mining_ops')) problems.push('expected a second startResearch call to fail while one is already in flight');
 
@@ -1668,6 +1698,7 @@ check("Improved Extraction cannot be researched before Mining Operations, but ca
     const island = new Island(0, 0, 0);
     const country = new Country(0, 'NoPrereq', '#ff0000', island, true);
     gameState.countries = [country];
+    country.buildResearchLab();
 
     if (country.startResearch('improved_extraction')) {
         problems.push('expected startResearch(improved_extraction) to fail without mining_ops researched first');
@@ -1907,6 +1938,7 @@ check('researchTech() (the global wrapper) refuses to start research while pause
     }
 
     gameState.paused = false;
+    country.buildResearchLab();
     researchTech('mining_ops');
     if (!country.activeResearch) problems.push('expected researchTech() to succeed normally once unpaused');
 
@@ -3240,6 +3272,7 @@ check('version 2 saves scale old building health to the new 1000 HP maximum', ()
     const oldSave = buildSaveData();
     oldSave.version = 2;
     oldSave.countries[0].buildings[0].hp = 3; // 3/5 -> 600/1000
+    oldSave.countries[0].buildings[0].destroyed = false;
     oldSave.countries[0].buildings[5].hp = 10; // 10/20 -> 500/1000
     oldSave.countries[0].buildings[1].hp = 0;
     oldSave.countries[0].buildings[1].destroyed = true;
@@ -3628,7 +3661,7 @@ check('setActionMode("unload") disembarks troops near a planet and empties the c
     return problems;
 });
 
-check('Country.defenseGunAttack() hits the nearest in-range enemy but leaves same-team and out-of-range units alone', () => {
+check('Country.defenseGunAttack() prioritizes in-range ships and deals exactly 100 HP per shot', () => {
     const problems = [];
     const homeIsland = new Island(0, 0, 0);
     const home = new Country(0, 'Defender', '#ff0000', homeIsland, true);
@@ -3641,18 +3674,22 @@ check('Country.defenseGunAttack() hits the nearest in-range enemy but leaves sam
     const gunY = homeIsland.y + defenseGun.y;
     if (defenseGun.range !== 250) problems.push(`expected the defense gun's base range to be 250, got ${defenseGun.range}`);
     const inRangeEnemy = new Unit(gunX + 250, gunY, 'stormbreaker', 1);
+    inRangeEnemy.hp = 300;
     const outOfRangeEnemy = new Unit(gunX + 251, gunY, 'stormbreaker', 1);
-    enemy.units = [inRangeEnemy, outOfRangeEnemy];
+    const nearerAircraft = new Unit(gunX + 20, gunY, 'blazefalcon', 1);
+    enemy.units = [inRangeEnemy, outOfRangeEnemy, nearerAircraft];
     const ownUnit = new Unit(gunX + 10, gunY, 'stormbreaker', 0); // same team - must never be targeted
     home.units = [ownUnit];
 
-    const hpBefore = { inRange: inRangeEnemy.hp, outOfRange: outOfRangeEnemy.hp, own: ownUnit.hp };
+    const hpBefore = { inRange: inRangeEnemy.hp, outOfRange: outOfRangeEnemy.hp, own: ownUnit.hp, aircraft: nearerAircraft.hp };
+    if (defenseGun.attackPower !== 100) problems.push(`expected 100 base damage, got ${defenseGun.attackPower}`);
     home.defenseGunAttack();
 
-    if (inRangeEnemy.hp !== hpBefore.inRange - defenseGun.attackPower) {
-        problems.push(`expected the in-range enemy to take ${defenseGun.attackPower} damage, hp went ${hpBefore.inRange} -> ${inRangeEnemy.hp}`);
+    if (inRangeEnemy.hp !== hpBefore.inRange - 100) {
+        problems.push(`expected the in-range ship to take 100 damage, hp went ${hpBefore.inRange} -> ${inRangeEnemy.hp}`);
     }
     if (outOfRangeEnemy.hp !== hpBefore.outOfRange) problems.push('expected the out-of-range enemy to be untouched');
+    if (nearerAircraft.hp !== hpBefore.aircraft) problems.push('expected the nearer aircraft not to draw fire away from the ship');
     if (ownUnit.hp !== hpBefore.own) problems.push('expected the defender\'s own unit to never be targeted');
     if (!defenseGun.hasAttacked) problems.push('expected the defense gun marked hasAttacked after firing');
 
@@ -3660,6 +3697,9 @@ check('Country.defenseGunAttack() hits the nearest in-range enemy but leaves sam
     const hpAfterFirstShot = inRangeEnemy.hp;
     home.defenseGunAttack();
     if (inRangeEnemy.hp !== hpAfterFirstShot) problems.push('expected a second defenseGunAttack() this turn to do nothing (hasAttacked already true)');
+    home.resetAttacks();
+    home.defenseGunAttack();
+    if (inRangeEnemy.hp !== hpAfterFirstShot - 100) problems.push('expected a second turn to deal exactly 100 HP again');
     return problems;
 });
 
@@ -4477,7 +4517,7 @@ check("updateFogOfWar() does NOT reveal a distant, uninvolved nation just becaus
     return problems;
 });
 
-check('Fortified Defenses: +50% Defense Gun range and damage', () => {
+check('Fortified Defenses: +50% Defense Gun range with 100 HP damage', () => {
     const homeIsland = new Island(0, 0, 0);
     const home = new Country(0, 'FortifiedTest', '#ff0000', homeIsland, true);
     const enemyIsland = new Island(9999999, 9999999, 1);
@@ -4496,8 +4536,8 @@ check('Fortified Defenses: +50% Defense Gun range and damage', () => {
     gun.hasAttacked = false;
     const hpBefore = farEnemy.hp;
     home.defenseGunAttack();
-    if (farEnemy.hp !== hpBefore - Math.round(gun.attackPower * 1.5)) {
-        problems.push(`expected ${Math.round(gun.attackPower * 1.5)} fortified damage on the now-in-range target, hp went ${hpBefore} -> ${farEnemy.hp}`);
+    if (farEnemy.hp !== hpBefore - 100) {
+        problems.push(`expected 100 fortified damage on the now-in-range target, hp went ${hpBefore} -> ${farEnemy.hp}`);
     }
     return problems;
 });
@@ -7345,6 +7385,7 @@ check('gameLoop() freezes unit movement, mining income/research progress, and th
     resourceDeposits.push(deposit);
     country.units = [mover, miner];
     country.resources = 1000;
+    country.buildResearchLab();
     country.startResearch('mining_ops');
     const researchRemainingBefore = country.activeResearch.remaining;
     const islandAngleBefore = island.rotationAngle;
@@ -7506,7 +7547,7 @@ check('#exitGameBtn lives inside #controls, alongside HOME/VIEW ALL - always vis
     return [];
 });
 
-check('player ships fire once at the nearest enemy vessel in range without chasing it', () => {
+check('idle player ships fire once at the nearest enemy vessel in range', () => {
     const problems = [];
     const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
     const enemy = new Country(1, 'Enemy', '#ff0000', new Island(10000, 0, 1), false);
@@ -7528,7 +7569,93 @@ check('player ships fire once at the nearest enemy vessel in range without chasi
     if (near.hp !== nearHp - ship.getAttackPower()) problems.push('ship fired twice in one turn');
     ship.attackMoveTarget = { kind: 'unit', unit: far };
     processAttackMoveOrders();
-    if (ship.attackMoveTarget !== null || ship.targetX !== 0) problems.push('player ship kept an attack chase order');
+    if (ship.attackMoveTarget?.unit !== far) problems.push('manual attack order was cleared');
+    player.resetAttacks();
+    processAttackMoveOrders();
+    if (far.hp !== farHp - ship.getAttackPower()) problems.push('manual attack order did not take priority after the turn reset');
+    if (ship.targetX !== 0) problems.push('in-range manual attack moved the ship');
+    return problems;
+});
+
+check('clicking an enemy queues a ship or ground troop attack even after auto-fire used its turn', () => {
+    const problems = [];
+    const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
+    const enemy = new Country(1, 'Enemy', '#ff0000', new Island(10000, 0, 1), false);
+    gameState.countries = [player, enemy];
+    gameState.playerCountry = player;
+    gameState.gameStarted = true;
+    gameState.paused = false;
+    canvas.width = 1200;
+    canvas.height = 800;
+    camera.x = 0;
+    camera.y = 0;
+    camera.zoom = 1;
+    const clickWorld = (x, y) => canvas.dispatchEvent(new window.MouseEvent('click', {
+        bubbles: true, clientX: x + canvas.width / 2, clientY: y + canvas.height / 2
+    }));
+
+    const ship = new Unit(0, 0, 'stormbreaker', 0);
+    const targetShip = new Unit(200, 0, 'deepglider', 1);
+    const nearbyShip = new Unit(50, 0, 'deepglider', 1);
+    player.units = [ship];
+    enemy.units = [targetShip, nearbyShip];
+    ship.hasAttacked = true;
+    gameState.selectedUnit = ship;
+    gameState.selectedUnits = [ship];
+    gameState.actionMode = null;
+    setActionMode('attack');
+    if (gameState.actionMode !== 'attack') problems.push('ATTACK button refused a ship that already auto-fired');
+    clickWorld(targetShip.x, targetShip.y);
+    if (ship.attackMoveTarget?.unit !== targetShip) problems.push('ship click did not queue the chosen target');
+    if (targetShip.hp !== targetShip.getMaxHP()) problems.push('ship fired twice before the next turn');
+    player.resetAttacks();
+    processAttackMoveOrders();
+    if (ship.targetX !== targetShip.x) problems.push('ship did not chase its out-of-range target');
+    const nearbyHp = nearbyShip.hp;
+    autoFirePlayerShips();
+    if (nearbyShip.hp !== nearbyHp) problems.push('auto-fire stole the shot from the manual order');
+    targetShip.x = 100;
+    processAttackMoveOrders();
+    if (targetShip.hp !== targetShip.getMaxHP() - ship.getAttackPower()) problems.push('ship did not fire at the clicked target in range');
+
+    const troop = new Unit(0, 0, 'groundpounders', 0);
+    const targetTroop = new Unit(20, 0, 'groundpounders', 1);
+    troop.isInHarbor = false;
+    targetTroop.isInHarbor = false;
+    player.units = [troop];
+    enemy.units = [targetTroop];
+    troop.hasAttacked = true;
+    gameState.selectedUnit = troop;
+    gameState.selectedUnits = [troop];
+    gameState.actionMode = null;
+    clickWorld(targetTroop.x, targetTroop.y);
+    if (troop.attackMoveTarget?.unit !== targetTroop) problems.push('smart-click did not queue the troop attack');
+    player.resetAttacks();
+    processAttackMoveOrders();
+    if (targetTroop.hp !== targetTroop.getMaxHP() - troop.getAttackPower()) problems.push('troop did not attack on the next turn');
+
+    const buildingAttacker = new Unit(0, 0, 'wavecrusher', 0);
+    const targetBuilding = enemy.island.buildings[1];
+    enemy.island.x = 300;
+    const buildingX = enemy.island.x + targetBuilding.x;
+    const buildingY = enemy.island.y + targetBuilding.y;
+    player.units = [buildingAttacker];
+    enemy.units = [];
+    buildingAttacker.hasAttacked = true;
+    gameState.selectedUnit = buildingAttacker;
+    gameState.selectedUnits = [buildingAttacker];
+    gameState.actionMode = null;
+    clickWorld(buildingX, buildingY);
+    if (buildingAttacker.attackMoveTarget?.building !== targetBuilding) problems.push('building click did not queue an attack after auto-fire');
+    buildingAttacker.x = buildingX - 50;
+    buildingAttacker.y = buildingY;
+    player.resetAttacks();
+    const buildingHp = targetBuilding.hp;
+    processAttackMoveOrders();
+    if (targetBuilding.hp !== buildingHp - buildingAttacker.getAttackPower()) problems.push('queued building attack did not fire next turn');
+    gameState.selectedUnits = [];
+    gameState.selectedUnit = null;
+    gameState.actionMode = null;
     return problems;
 });
 
@@ -7537,7 +7664,7 @@ check('Planet Radar I is prominent in INFO and RESEARCH, and both tabs show cont
     const info = document.getElementById('infoTab');
     const research = document.getElementById('researchTab');
     if (info.children[1].id !== 'buildRadarButton') problems.push('INFO does not place the Radar I button above the long country summary');
-    if (research.children[1].id !== 'researchBuildRadarButton') problems.push('RESEARCH does not place the Radar I button above the tech list');
+    if (research.querySelector('#researchBuildRadarButton') === null) problems.push('RESEARCH does not show the Radar I build button');
     const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
     const enemy = new Country(1, 'Enemy', '#ff0000', new Island(10000, 0, 1), false);
     enemy.units = [new Unit(950, 0, 'deepglider', 1)];
@@ -7570,6 +7697,7 @@ check('Planet Radar costs 250 and detects enemy ships at 1,000/2,500/5,000 range
     if (player.startResearch('planet_radar_2')) problems.push('radar upgrade started before radar was built');
     player.resources = 2000;
     if (!player.buildRadar() || player.resources !== 1750) problems.push('radar did not cost exactly 250 gold');
+    if (!player.buildResearchLab() || player.resources !== 1650) problems.push('research lab did not cost exactly 100 gold');
     if (player.buildRadar()) problems.push('a duplicate radar was built');
     if (getPlanetRadarRange(player) !== 1000) problems.push('base radar range is not 1,000');
     enemy.units = [new Unit(950, 0, 'deepglider', 1), new Unit(2400, 0, 'stormbreaker', 1),
@@ -7579,10 +7707,10 @@ check('Planet Radar costs 250 and detects enemy ships at 1,000/2,500/5,000 range
     updateRadarContacts();
     if (!document.getElementById('radarContacts').textContent.includes('700 units to planet')) problems.push('radar panel does not show distance remaining');
     if (player.startResearch('planet_radar_3')) problems.push('level III started before level II');
-    if (!player.startResearch('planet_radar_2') || player.resources !== 1250) problems.push('level II did not cost exactly 500 gold');
+    if (!player.startResearch('planet_radar_2') || player.resources !== 1150) problems.push('level II did not cost exactly 500 gold');
     player.updateResearch(90);
     if (getPlanetRadarRange(player) !== 2500 || getPlanetRadarContacts(player).length !== 2) problems.push('level II did not extend detection to 2,500');
-    if (!player.startResearch('planet_radar_3') || player.resources !== 250) problems.push('level III did not cost exactly 1,000 gold');
+    if (!player.startResearch('planet_radar_3') || player.resources !== 150) problems.push('level III did not cost exactly 1,000 gold');
     player.updateResearch(120);
     if (getPlanetRadarRange(player) !== 5000 || getPlanetRadarContacts(player).length !== 3) problems.push('level III did not extend detection to 5,000');
     const save = buildSaveData();

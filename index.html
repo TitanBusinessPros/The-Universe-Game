@@ -554,6 +554,18 @@
         .tab-content.active {
             display: block;
         }
+        #ui.research-wide { width: min(920px, calc(100vw - 42px)); }
+        .research-chart { overflow-x: auto; border: 1px solid #38775b; background: #091a20; }
+        .research-grid { display: grid; grid-template-columns: 130px repeat(4, minmax(175px, 1fr)); min-width: 830px; }
+        .research-cell { padding: 8px; border-right: 1px solid #254b48; border-bottom: 1px solid #254b48; }
+        .research-heading { color: #9bf5dd; background: #123139; font-weight: bold; text-align: center; }
+        .research-lane { color: #e8d58d; background: #10272d; font-weight: bold; }
+        .research-node { display: block; width: 100%; text-align: left; margin: 0 0 6px; padding: 9px; border: 1px solid #59918b; background: #17303b; color: #e8f7ef; cursor: pointer; font: inherit; }
+        .research-node strong, .research-node small { display: block; }
+        .research-node small { color: #b6d0cc; margin-top: 4px; line-height: 1.25; }
+        .research-node.complete { border-color: #39cc83; background: #153b31; }
+        .research-node.active { border-color: #e8d36e; background: #4a3d23; }
+        .research-node:disabled { cursor: default; opacity: .6; }
         h2 {
             color: #ffff00;
             margin-bottom: 10px;
@@ -1131,11 +1143,12 @@
             </div>
 
             <div id="researchTab" class="tab-content">
+                <h3>RESEARCH LAB:</h3>
+                <button id="buildResearchLabButton" onclick="buildResearchLab()">BUILD RESEARCH LAB (100💰)</button>
+                <div id="researchStatus"></div>
                 <h3>PLANET RADAR I:</h3>
                 <button id="researchBuildRadarButton" class="buildRadarButton" onclick="buildRadar()">BUILD PLANET RADAR I (250💰)</button>
                 <div id="researchRadarContacts"></div>
-                <h3>RESEARCH LAB:</h3>
-                <div id="researchStatus"></div>
             </div>
         </div>
 
@@ -1164,7 +1177,7 @@
                 <div class="legend-item"><strong>HARBOR SYSTEM:</strong></div>
                 <div class="legend-item">⚓ Each planet has 1 Harbor</div>
                 <div class="legend-item">🚢 Cargohaulers hold 10 ground troops</div>
-                <div class="legend-item">🔫 Defense Guns auto-attack (500 range)</div>
+                <div class="legend-item">🔫 Defense Guns auto-attack (250 range, 100 damage)</div>
                 <div class="legend-item" style="margin-top: 5px;"><strong>CONTROLS:</strong></div>
                 <div class="legend-item">Click+Drag to select multiple</div>
                 <div class="legend-item">Click again to move selected units</div>
@@ -1755,7 +1768,7 @@
                 cost: 400,
                 timeSeconds: 90,
                 prereq: null,
-                description: "+50% Defense Gun range and damage on your homeworld's Defense Gun."
+                description: "+50% Defense Gun range on your homeworld's Defense Gun."
             },
             rapid_repair: {
                 name: 'Rapid Repair Crews',
@@ -1885,6 +1898,7 @@
         };
         const PRODUCTION_BUILDING_LABELS = { harbor: 'Harbor', marinebase: 'Marine Base', warfactory: 'War Factory' };
         const PLANET_RADAR_COST = 250;
+        const RESEARCH_LAB_COST = 100;
         const PLANET_RADAR_RANGES = [0, 1000, 2500, 5000];
 
         function getPlanetRadarRange(country) {
@@ -2721,7 +2735,7 @@
             'krallosith': 'https://raw.githubusercontent.com/TitanBusinessPros/The-Universe-Game/main/Map2Enemies/krallosith.png',
             // Map 3's roaming Felisgathers (2026-09-13) - see FELISGATHER_ID.
             'felisgather': 'https://raw.githubusercontent.com/TitanBusinessPros/The-Universe-Game/main/Map3Enemies/Felisgathers.png',
-            'struct0': 'https://raw.githubusercontent.com/TitanBusinessPros/SGA-1/main/Building-2.png',
+            'struct0': 'Structures/radar.png',
             'struct1': 'https://raw.githubusercontent.com/TitanBusinessPros/The-Universe-Game/main/Structures/Building-3.png',
             'struct2': 'https://raw.githubusercontent.com/TitanBusinessPros/SGA-1/main/Building-4.png',
             'struct3': 'https://raw.githubusercontent.com/TitanBusinessPros/The-Universe-Game/main/Structures/Building-5.png',
@@ -3487,7 +3501,9 @@
                 this.isMarineBase = isMarineBase;
                 this.isWarFactory = isWarFactory;
                 this.range = isDefenseGun ? DEFENSE_GUN_RANGE : 0;
-                this.attackPower = 15;
+                this.attackPower = isDefenseGun ? 100 : 15;
+                this.built = !isResearchLab;
+                if (isResearchLab) this.destroyed = true;
                 this.hasAttacked = false;
             }
 
@@ -3519,6 +3535,7 @@
                             const isOwnAttack = attackerCountryId === gameState.playerCountry.id;
                             if (isOwnBuilding || isOwnAttack) playBuildingDestroyedSound();
                         }
+                        if (isOwnBuilding) updateUI();
                     }
                 }
             }
@@ -3782,7 +3799,7 @@
             }
 
             getResearchLab() {
-                return this.buildings.find(b => b.isResearchLab && !b.destroyed);
+                return this.buildings.find(b => b.isResearchLab && b.built && !b.destroyed);
             }
 
             getRadar() {
@@ -3910,7 +3927,7 @@
                     const hoverRadius = Math.max(size[0], size[1]);
                     const isHovered = Math.hypot(mouseWorldX - buildingWorldX, mouseWorldY - buildingWorldY) < hoverRadius;
 
-                    if (building.destroyed) {
+                    if (building.destroyed || !building.built) {
                         ctx.globalAlpha = 0.35;
                         if (structSprite) {
                             ctx.drawImage(structSprite, building.x, building.y, size[0], size[1]);
@@ -3923,7 +3940,7 @@
                         ctx.fillStyle = '#ff0000';
                         ctx.font = 'bold 9px Courier New';
                         ctx.textAlign = 'center';
-                        ctx.fillText('DESTROYED', building.x + size[0]/2, building.y - 3 * PLANET_SCALE);
+                        ctx.fillText(!building.built ? 'UNBUILT' : 'DESTROYED', building.x + size[0]/2, building.y - 3 * PLANET_SCALE);
 
                         if (isHovered) {
                             ctx.fillStyle = '#ffff00';
@@ -4029,11 +4046,10 @@
                 this.turnsSinceLastMine = 0;      // roufestreal mine-layer cooldown
                 this.turnsSinceLastMissile = 5;   // phantomstrike missile cooldown (starts ready)
                 // Standing "attack-move" order: { kind: 'unit', unit } or
-                // { kind: 'building', building, country }. Set when the player attacks a
-                // target that's out of weapon range - the unit closes the distance every
-                // frame (processAttackMoveOrders()) and opens fire automatically as soon as
-                // it's in range, re-engaging every turn until the target dies or a new order
-                // is issued.
+                // { kind: 'building', building, country }. A clicked attack stays active
+                // after an immediate shot or a shot used by auto-fire. The unit closes
+                // distance and re-engages on later turns until the target dies or a new
+                // order is issued.
                 this.attackMoveTarget = null;
                 // Cosmetic only - which way the sprite is drawn facing, and a per-unit
                 // random offset so idle engine-glow pulses don't all sync up. Neither
@@ -4743,10 +4759,6 @@
                 attackerCountry.units.forEach(unit => {
                     const order = unit.attackMoveTarget;
                     if (!order) return;
-                    if (attackerCountry.isPlayer && unit.isVessel()) {
-                        unit.attackMoveTarget = null;
-                        return;
-                    }
                     if (unit.frozenTurns > 0) return;
 
                     let targetX, targetY, targetValid = false;
@@ -4804,8 +4816,9 @@
             let hit = false;
             gameState.countries.filter(c => c.isPlayer).forEach(country => {
                 country.units.forEach(ship => {
+                    // A clicked target takes priority over automatic nearby targets.
                     if (!ship.isVessel() || ship.hp <= 0 || ship.hasAttacked || ship.frozenTurns > 0 ||
-                        ship.trappedByBlackHole || ship.isMiningShip()) return;
+                        ship.trappedByBlackHole || ship.isMiningShip() || ship.attackMoveTarget) return;
                     const range = ship.getRange();
                     if (range <= 0 || ship.getAttackPower() <= 0) return;
                     let closest = null;
@@ -4914,6 +4927,16 @@
                 return true;
             }
 
+            buildResearchLab() {
+                const lab = this.island.buildings.find(b => b.isResearchLab);
+                if (!lab || (lab.built && !lab.destroyed) || this.resources < RESEARCH_LAB_COST) return false;
+                this.resources -= RESEARCH_LAB_COST;
+                lab.built = true;
+                lab.destroyed = false;
+                lab.hp = lab.maxHp;
+                return true;
+            }
+
             buildRadar() {
                 if (this.island.getRadar() || this.resources < PLANET_RADAR_COST) return false;
                 this.resources -= PLANET_RADAR_COST;
@@ -4927,7 +4950,7 @@
             // model as ResourceDeposit collection - research progresses whether or not a
             // turn has passed.
             updateResearch(dt) {
-                if (!this.activeResearch) return;
+                if (!this.activeResearch || !this.island.getResearchLab()) return;
                 this.activeResearch.remaining -= dt;
                 if (this.activeResearch.remaining <= 0) {
                     this.researchedTech.add(this.activeResearch.id);
@@ -5071,14 +5094,9 @@
                 const defenseGun = this.island.getDefenseGun();
                 if (!defenseGun || defenseGun.hasAttacked) return;
 
-                // Fortified Defenses research (+50% range and damage - see TECH_TREE).
-                // Checked live rather than mutating the building's own range/attackPower,
-                // so it correctly turns off again if this ever needed to be undone (it
-                // doesn't today, but matches every other tech hook's "derive it live"
-                // convention instead of a one-way mutation).
+                // Fortified Defenses extends range; each hit still deals exactly 100 HP.
                 const fortified = this.researchedTech.has('fortified_defenses');
                 const effectiveRange = fortified ? defenseGun.range * 1.5 : defenseGun.range;
-                const effectiveDamage = fortified ? Math.round(defenseGun.attackPower * 1.5) : defenseGun.attackPower;
                 const gunX = this.island.x + defenseGun.x;
                 const gunY = this.island.y + defenseGun.y;
 
@@ -5088,13 +5106,19 @@
                 gameState.countries.forEach(country => {
                     if (country.team !== this.team) {
                         country.units.forEach(unit => {
+                            if (unit.hp <= 0) return;
                             if (unit.isGroundUnit() && unit.isInHarbor) return;
 
                             const dx = unit.x - gunX;
                             const dy = unit.y - gunY;
                             const dist = Math.sqrt(dx * dx + dy * dy);
 
-                            if (dist <= effectiveRange && dist < closestDist) {
+                            // Prioritize ships so a nearby aircraft cannot draw the
+                            // only shot away from an enemy vessel in range.
+                            if (dist <= effectiveRange &&
+                                (!closestEnemy ||
+                                 (unit.isVessel() && !closestEnemy.isVessel()) ||
+                                 (unit.isVessel() === closestEnemy.isVessel() && dist < closestDist))) {
                                 closestEnemy = unit;
                                 closestDist = dist;
                             }
@@ -5108,7 +5132,7 @@
                         fireLaserEffect('defense_gun', gunX, gunY, closestEnemy.x, closestEnemy.y);
                     }
                     playLaserAttackSound(this.id, closestEnemy.countryId);
-                    closestEnemy.hp -= effectiveDamage;
+                    closestEnemy.hp -= defenseGun.attackPower;
                     defenseGun.hasAttacked = true;
                 }
             }
@@ -5564,6 +5588,8 @@
                 // AI_RESEARCH_CHANCE/AI_MINING_SHIP_CHANCE comment above). Picks randomly
                 // among whichever nodes are actually available (prereq met, affordable) so
                 // this doesn't need updating every time a new TECH_TREE node is added.
+                if (this.island.buildings.some(b => !b.destroyed) &&
+                    !this.island.getResearchLab() && this.resources >= RESEARCH_LAB_COST) this.buildResearchLab();
                 if (!this.activeResearch && Math.random() < AI_RESEARCH_CHANCE) {
                     const available = Object.keys(TECH_TREE).filter(id =>
                         !this.researchedTech.has(id) &&
@@ -7011,7 +7037,7 @@
         function switchTab(tab) {
             document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
             document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-            
+            document.getElementById('ui').classList.toggle('research-wide', tab === 'research');
             event.target.classList.add('active');
             document.getElementById(tab + 'Tab').classList.add('active');
         }
@@ -7127,6 +7153,18 @@
             updateRadarContacts();
         }
 
+        function buildResearchLab() {
+            if (gameState.paused) {
+                alert('Game is paused - unpause to build.');
+                return;
+            }
+            if (!gameState.playerCountry.buildResearchLab()) {
+                alert(gameState.playerCountry.island.getResearchLab() ? 'Research Lab already built.' : 'Not enough resources!');
+                return;
+            }
+            updateUI();
+        }
+
         function researchTech(techId) {
             if (gameState.paused) {
                 alert('Game is paused - unpause to research.');
@@ -7138,7 +7176,7 @@
                 return;
             }
             if (!country.island.getResearchLab()) {
-                alert('Research Lab destroyed - it must be standing to research.');
+                alert('Build or rebuild the Research Lab before researching.');
                 return;
             }
             if (!country.startResearch(techId)) {
@@ -7312,10 +7350,6 @@
                 return;
             }
             
-            if (mode === 'attack' && gameState.selectedUnits.some(u => u.hasAttacked)) {
-                alert('Some units have already attacked this turn!');
-                return;
-            }
             gameState.actionMode = mode;
             document.getElementById('actionMode').style.display = 'block';
             document.getElementById('actionModeText').textContent = mode.toUpperCase() + 
@@ -7719,7 +7753,8 @@
                     buildings: c.island.buildings.map(b => ({
                         name: b.name,
                         hp: b.hp,
-                        destroyed: b.destroyed
+                        destroyed: b.destroyed,
+                        built: b.built
                     }))
                 }))
             };
@@ -7835,6 +7870,7 @@
                         building.hp = savedBuilding.destroyed ? 0 : Math.max(1,
                             Math.min(building.maxHp, Math.round(savedHp / savedMaxHp * building.maxHp)));
                         building.destroyed = !!savedBuilding.destroyed;
+                        if (building.isResearchLab) building.built = savedBuilding.built === true;
                     }
                 });
 
@@ -8569,9 +8605,9 @@
             
             country.island.buildings.forEach((building, idx) => {
                 infoHtml += `<div class="building-item ${building.destroyed ? 'destroyed' : ''}">
-                    ${building.name} - HP: ${building.hp}/${building.maxHp}
+                    ${building.name} - ${building.built ? `HP: ${building.hp}/${building.maxHp}` : 'Not built'}
                     ${building.isResearchLab ? ' 🔬 [RESEARCH LAB]' : ''}
-                    ${building.destroyed ? ' [DESTROYED]' : ''}
+                    ${building.built && building.destroyed ? ' [DESTROYED]' : ''}
                 </div>`;
             });
             
@@ -8586,6 +8622,14 @@
             }
             
             document.getElementById('countryInfo').innerHTML = infoHtml;
+            const labButton = document.getElementById('buildResearchLabButton');
+            if (labButton) {
+                const lab = country.island.buildings.find(b => b.isResearchLab);
+                labButton.disabled = !!country.island.getResearchLab() || country.resources < RESEARCH_LAB_COST;
+                labButton.textContent = country.island.getResearchLab()
+                    ? 'RESEARCH LAB OPERATIONAL'
+                    : `${lab && lab.built ? 'REBUILD' : 'BUILD'} RESEARCH LAB (${RESEARCH_LAB_COST}💰)`;
+            }
             document.querySelectorAll('.buildRadarButton').forEach(button => {
                 button.disabled = !!country.island.getRadar() || country.resources < PLANET_RADAR_COST;
                 button.textContent = country.island.getRadar()
@@ -8660,34 +8704,48 @@
         // without needing a live document with every panel element present.
         function buildResearchStatusHtml(country) {
             const lab = country.island.getResearchLab();
-            if (!lab) {
-                return `<p style="color:#ff4444;">Research Lab destroyed - research unavailable until it's rebuilt (not yet possible).</p>`;
-            }
-            let html = '';
+            let html = lab
+                ? '<p>Research Lab operational. Select an available node below.</p>'
+                : '<p style="color:#ff7777;">Build or rebuild the Research Lab for 100 gold to start or resume research.</p>';
             if (country.activeResearch) {
                 const tech = TECH_TREE[country.activeResearch.id];
-                html += `<div class="stat">🔬 Researching <strong>${tech.name}</strong> - ${Math.ceil(country.activeResearch.remaining)}s remaining</div>`;
+                html += `<div class="stat">🔬 ${lab ? 'Researching' : 'Paused'} <strong>${tech.name}</strong> - ${Math.ceil(country.activeResearch.remaining)}s remaining</div>`;
             } else {
                 html += `<div class="stat">No active research.</div>`;
             }
-            html += '<h3>AVAILABLE:</h3>';
-            Object.entries(TECH_TREE).forEach(([id, tech]) => {
-                if (country.researchedTech.has(id)) {
-                    html += `<div class="stat">✅ ${tech.name} (researched)</div>`;
-                    return;
-                }
-                const prereqMet = !tech.prereq || country.researchedTech.has(tech.prereq);
-                const disabled = !prereqMet || (tech.requiresRadar && !country.island.getRadar()) ||
-                    !!country.activeResearch || country.resources < tech.cost;
-                html += `
-                    <div class="stat">
-                        <strong>${tech.name}</strong> (${tech.cost}💰, ${tech.timeSeconds}s)<br>
-                        <span style="font-size: 9px; color: #ffaa00;">${tech.description}</span><br>
-                        <button onclick="researchTech('${id}')" ${disabled ? 'disabled' : ''}>RESEARCH</button>
-                    </div>
-                `;
+            const lanes = [
+                ['Mining', [['mining_ops'], ['improved_extraction'], ['deep_mining'], []]],
+                ['Sensors', [['extended_sensors', 'deposit_scanner'], ['planet_radar_2'], ['planet_radar_3'], []]],
+                ['Fleet', [['vessel_plating', 'reinforced_hulls'], ['advanced_shipyards', 'warp_drive'], [], []]],
+                ['Air & support', [['aerial_superiority', 'expanded_cargo'], ['rapid_repair'], [], []]],
+                ['Defense', [['fortified_defenses', 'cannon_range_1'], ['cannon_range_2'], ['cannon_range_3'], ['cannon_range_4']]]
+            ];
+            const listed = new Set(lanes.flatMap(([, stages]) => stages.flat()));
+            const other = Object.keys(TECH_TREE).filter(id => !listed.has(id));
+            if (other.length) lanes.push(['Other', [other, [], [], []]]);
+            html += '<div class="research-chart" role="region" aria-label="Horizontal research tree" tabindex="0"><div class="research-grid">';
+            html += '<div class="research-cell research-heading">BRANCH</div>';
+            for (let stage = 1; stage <= 4; stage++) html += `<div class="research-cell research-heading">TIER ${stage}</div>`;
+            lanes.forEach(([name, stages]) => {
+                html += `<div class="research-cell research-lane">${name}</div>`;
+                stages.forEach(ids => {
+                    html += '<div class="research-cell">';
+                    ids.forEach(id => {
+                        const tech = TECH_TREE[id];
+                        const complete = country.researchedTech.has(id);
+                        const active = country.activeResearch?.id === id;
+                        const disabled = !lab || complete || active || !!country.activeResearch ||
+                            (tech.prereq && !country.researchedTech.has(tech.prereq)) ||
+                            (tech.requiresRadar && !country.island.getRadar()) || country.resources < tech.cost;
+                        const state = complete ? 'COMPLETE' : active ? 'IN PROGRESS' :
+                            tech.prereq && !country.researchedTech.has(tech.prereq) ? 'LOCKED' :
+                            tech.requiresRadar && !country.island.getRadar() ? 'RADAR REQUIRED' : 'RESEARCH';
+                        html += `<button class="research-node ${complete ? 'complete' : active ? 'active' : ''}" onclick="researchTech('${id}')" ${disabled ? 'disabled' : ''} title="${tech.description.replace(/"/g, '&quot;')}"><strong>${tech.name}</strong><small>${tech.cost}💰 · ${tech.timeSeconds}s · ${state}</small></button>`;
+                    });
+                    html += '</div>';
+                });
             });
-            return html;
+            return html + '</div></div>';
         }
 
         // Small always-on solar-system overview in the top-right corner: every planet as a dot
@@ -9351,10 +9409,7 @@
                         country.units.forEach(target => {
                             if (target.isGroundUnit() && target.isInHarbor) return;
                             
-                            const attackerIsGround = gameState.selectedUnits.some(u => u.isGroundUnit());
                             const targetIsGround = target.isGroundUnit();
-                            
-                            if (attackerIsGround && !targetIsGround) return;
                             
                             const dx = target.x - worldX;
                             const dy = target.y - worldY;
@@ -9372,13 +9427,14 @@
                 
                 if (closestGroundTarget) {
                     gameState.selectedUnits.forEach(attacker => {
-                        if (!attacker.hasAttacked && attacker.isGroundUnit()) {
+                        if (attacker.canAttackUnit(closestGroundTarget) && attacker.getAttackPower() > 0 &&
+                            !(attacker.isGroundUnit() && attacker.isInHarbor)) {
                             const attackDist = Math.sqrt(
                                 (closestGroundTarget.x - attacker.x) ** 2 +
                                 (closestGroundTarget.y - attacker.y) ** 2
                             );
 
-                            if (attackDist < attacker.getRange()) {
+                            if (!attacker.hasAttacked && attacker.frozenTurns === 0 && attackDist < attacker.getRange()) {
                                 playLaserAttackSound(attacker.countryId, closestGroundTarget.countryId);
                                 closestGroundTarget.hp -= attacker.getAttackPower();
                                 attacker.hasAttacked = true;
@@ -9388,9 +9444,9 @@
                             // order overrides it), whether we just landed a hit or are still
                             // closing the distance.
                             attacker.attackMoveTarget = { kind: 'unit', unit: closestGroundTarget };
-                            if (attackDist >= attacker.getRange()) {
+                            anyChaseIssued = true;
+                            if (!attacker.hasAttacked && attacker.frozenTurns === 0 && attackDist >= attacker.getRange()) {
                                 attacker.moveTo(closestGroundTarget.x, closestGroundTarget.y);
-                                anyChaseIssued = true;
                             }
                         }
                     });
@@ -9417,9 +9473,6 @@
                         country.units.forEach(target => {
                             if (target.isGroundUnit() && target.isInHarbor) return;
                             
-                            const attackerIsGround = gameState.selectedUnits.some(u => u.isGroundUnit());
-                            if (attackerIsGround && !target.isGroundUnit()) return;
-                            
                             const dx = target.x - worldX;
                             const dy = target.y - worldY;
                             const clickDist = Math.sqrt(dx * dx + dy * dy);
@@ -9434,13 +9487,14 @@
                 
                 if (closestTarget) {
                     gameState.selectedUnits.forEach(attacker => {
-                        if (!attacker.hasAttacked && attacker.frozenTurns === 0 && attacker.canAttackUnit(closestTarget)) {
+                        if (attacker.canAttackUnit(closestTarget) && attacker.getAttackPower() > 0 &&
+                            !(attacker.isGroundUnit() && attacker.isInHarbor)) {
                             const attackDist = Math.sqrt(
                                 (closestTarget.x - attacker.x) ** 2 +
                                 (closestTarget.y - attacker.y) ** 2
                             );
 
-                            if (attackDist < attacker.getRange()) {
+                            if (!attacker.hasAttacked && attacker.frozenTurns === 0 && attackDist < attacker.getRange()) {
                                 if (attacker.type === 'frostwing') {
                                     closestTarget.frozenTurns = 2;
                                 }
@@ -9453,10 +9507,10 @@
                             // Same deal here - land the hit if already in range, but either
                             // way keep a standing order to engage this target so out-of-range
                             // attackers actually close in and fight instead of stalling.
-                            if (!attacker.isVessel()) attacker.attackMoveTarget = { kind: 'unit', unit: closestTarget };
-                            if (attackDist >= attacker.getRange() && !attacker.isVessel()) {
+                            attacker.attackMoveTarget = { kind: 'unit', unit: closestTarget };
+                            anyChaseIssued = true;
+                            if (!attacker.hasAttacked && attacker.frozenTurns === 0 && attackDist >= attacker.getRange()) {
                                 attacker.moveTo(closestTarget.x, closestTarget.y);
-                                anyChaseIssued = true;
                             }
                         }
                     });
@@ -9497,20 +9551,20 @@
                                 const buildingWorldY = country.island.y + targetBuilding.y;
                                 
                                 let unitsInRange = 0;
-                                let unitsOutOfRange = 0;
+                                let unitsOrdered = 0;
                                 
                                 gameState.selectedUnits.forEach(attacker => {
                                     if (attacker.isGroundUnit() && attacker.isInHarbor) {
                                         return;
                                     }
                                     
-                                    if (attacker.canAttackBuildings() && !attacker.hasAttacked && attacker.frozenTurns === 0) {
+                                    if (attacker.canAttackBuildings()) {
                                         const attackDist = Math.sqrt(
                                             (buildingWorldX - attacker.x) ** 2 +
                                             (buildingWorldY - attacker.y) ** 2
                                         );
                                         
-                                        if (attackDist < attacker.getRange()) {
+                                        if (!attacker.hasAttacked && attacker.frozenTurns === 0 && attackDist < attacker.getRange()) {
                                             if (attacker.type === 'phantomstrike') {
                                                 if (typeof attacker.turnsSinceLastMissile === 'undefined') attacker.turnsSinceLastMissile = 5;
                                                 if (attacker.turnsSinceLastMissile >= 5) {
@@ -9545,14 +9599,14 @@
                                                 anyAttacked = true;
                                                 unitsInRange++;
                                             }
-                                        } else {
+                                        } else if (!attacker.hasAttacked && attacker.frozenTurns === 0 && attackDist >= attacker.getRange()) {
                                             // Out of range - send it in instead of just leaving it
                                             // stuck alerting the player. Keeps re-engaging this
                                             // building every turn until it's destroyed.
                                             attacker.moveTo(buildingWorldX, buildingWorldY);
-                                            unitsOutOfRange++;
                                         }
                                         attacker.attackMoveTarget = { kind: 'building', building: targetBuilding, country: country };
+                                        unitsOrdered++;
                                     }
                                 });
 
@@ -9560,7 +9614,7 @@
                                     updateUI();
                                     cancelAction();
                                     alert(`${unitsInRange} unit(s) attacked ${targetBuilding.name}! Remaining HP: ${targetBuilding.hp}/${targetBuilding.maxHp}`);
-                                } else if (unitsOutOfRange > 0) {
+                                } else if (unitsOrdered > 0) {
                                     updateUI();
                                     cancelAction();
                                 } else {
