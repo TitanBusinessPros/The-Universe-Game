@@ -708,6 +708,26 @@
             font-size: 11px;
             margin: 10px 0;
         }
+        #incomingRadar {
+            position: fixed;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 12;
+            max-width: min(460px, calc(100vw - 32px));
+            max-height: 26vh;
+            overflow: hidden;
+            padding: 9px 14px;
+            border: 1px solid #42e6c2;
+            border-radius: 8px;
+            background: rgba(2, 20, 29, .92);
+            color: #d5fff4;
+            font: bold 12px 'Courier New', monospace;
+            text-align: center;
+            pointer-events: none;
+            white-space: pre-line;
+        }
+        #incomingRadar[hidden] { display: none; }
         #legend {
             /* Direct report: "The drop down timer on mobile disappears off
                screen when i minimize it." This box used to be absolutely
@@ -1021,6 +1041,7 @@
         </div>
         
         <canvas id="canvas"></canvas>
+        <div id="incomingRadar" role="status" aria-live="off" hidden></div>
         
         <button id="uiToggle" onclick="toggleUI()">📊 MENU</button>
         
@@ -1929,6 +1950,7 @@
         function updateRadarContacts() {
             const panels = [document.getElementById('radarContacts'),
                 document.getElementById('researchRadarContacts')].filter(Boolean);
+            const incoming = document.getElementById('incomingRadar');
             const country = gameState.playerCountry;
             if (!panels.length || !country) return;
             const range = getPlanetRadarRange(country);
@@ -1942,6 +1964,16 @@
                     ) : ['No enemy ships detected.'])];
             const report = lines.join('\n');
             panels.forEach(el => { if (el.textContent !== report) el.textContent = report; });
+            if (incoming) {
+                incoming.hidden = !gameState.gameStarted || !range || contacts.length === 0;
+                if (!incoming.hidden) {
+                    const summary = `INCOMING SHIPS · ${contacts.length} DETECTED`;
+                    const distances = contacts.slice(0, 4).map(contact =>
+                        `${contact.enemy.name} ${contact.unit.type}: ${contact.distanceToPlanet.toLocaleString()} to planet`);
+                    const hudReport = [summary, ...distances].join('\n');
+                    if (incoming.textContent !== hudReport) incoming.textContent = hudReport;
+                }
+            }
         }
 
         // Shared with Unit.canAttackBuildings() below (single source of truth - see
@@ -2735,7 +2767,8 @@
             'krallosith': 'https://raw.githubusercontent.com/TitanBusinessPros/The-Universe-Game/main/Map2Enemies/krallosith.png',
             // Map 3's roaming Felisgathers (2026-09-13) - see FELISGATHER_ID.
             'felisgather': 'https://raw.githubusercontent.com/TitanBusinessPros/The-Universe-Game/main/Map3Enemies/Felisgathers.png',
-            'struct0': 'Structures/radar.png',
+            'struct0': 'https://raw.githubusercontent.com/TitanBusinessPros/SGA-1/main/Building-2.png',
+            'struct6': 'Structures/radar.png',
             'struct1': 'https://raw.githubusercontent.com/TitanBusinessPros/The-Universe-Game/main/Structures/Building-3.png',
             'struct2': 'https://raw.githubusercontent.com/TitanBusinessPros/SGA-1/main/Building-4.png',
             'struct3': 'https://raw.githubusercontent.com/TitanBusinessPros/The-Universe-Game/main/Structures/Building-5.png',
@@ -3776,9 +3809,7 @@
                 // proportionally on the now-larger planet body instead of clustering
                 // near the center.
                 return [
-                    // Slot 0 doubles as every nation's Research Lab (isResearchLab=true),
-                    // regardless of what its flavor name happens to be for that nation.
-                    new Building(this.structureNames[0], -60 * PLANET_SCALE, -45 * PLANET_SCALE, false, false, true),
+                    new Building(this.structureNames[0], -60 * PLANET_SCALE, -45 * PLANET_SCALE),
                     new Building(this.structureNames[1], 30 * PLANET_SCALE, -60 * PLANET_SCALE, false, false),
                     new Building(this.structureNames[2], -30 * PLANET_SCALE, 30 * PLANET_SCALE, true, false),
                     // Slot 3 is always "Marine Base" (see ISLAND_STRUCTURES) - gates ground
@@ -3786,7 +3817,8 @@
                     new Building(this.structureNames[3], 50 * PLANET_SCALE, 20 * PLANET_SCALE, false, false, false, true, false),
                     // Slot 4 is always "War Factory" - gates aircraft production (isWarFactory=true).
                     new Building(this.structureNames[4], -50 * PLANET_SCALE, -10 * PLANET_SCALE, false, false, false, false, true),
-                    new Building(this.structureNames[5], 0, 0, false, true)
+                    new Building(this.structureNames[5], 0, 0, false, true),
+                    new Building('Research Lab', 68 * PLANET_SCALE, 58 * PLANET_SCALE, false, false, true)
                 ];
             }
 
@@ -3912,8 +3944,8 @@
                 }
                 ctx.restore();
 
-                const structSpriteKeys = ['struct0', 'struct1', 'struct2', 'struct3', 'struct4', 'struct5'];
-                const structSizes = [[25, 18], [20, 25], [30, 20], [22, 22], [28, 16], [20, 20]]
+                const structSpriteKeys = ['struct0', 'struct1', 'struct2', 'struct3', 'struct4', 'struct5', 'struct6'];
+                const structSizes = [[25, 18], [20, 25], [30, 20], [22, 22], [28, 16], [20, 20], [28, 28]]
                     .map(s => [s[0] * PLANET_SCALE, s[1] * PLANET_SCALE]);
                 this.buildings.forEach((building, idx) => {
                     const structSprite = SPRITES[structSpriteKeys[idx]];
@@ -7859,9 +7891,16 @@
 
                 country.island.buildings = country.island.buildings.filter(b => b.name !== 'Planet Radar');
                 if (savedCountry.buildings.some(b => b.name === 'Planet Radar')) country.island.ensureRadar();
-                savedCountry.buildings.forEach((savedBuilding, bIdx) => {
-                    const building = country.island.buildings[bIdx];
-                    if (building) {
+                const savedLab = savedCountry.buildings.find(b => b.name === 'Research Lab');
+                country.island.buildings.forEach((building, bIdx) => {
+                    // Older saves stored lab state in slot 0. Give that state to
+                    // the new dedicated lab while restoring slot 0 as its own building.
+                    const savedBuilding = building.isResearchLab
+                        ? (savedLab || savedCountry.buildings[0])
+                        : building.name === 'Planet Radar'
+                            ? savedCountry.buildings.find(b => b.name === 'Planet Radar')
+                            : (!savedLab && bIdx === 0 ? null : savedCountry.buildings[bIdx]);
+                    if (savedBuilding) {
                         // Version 2 buildings had 5 HP (20 for the defense gun).
                         // Keep the same damage percentage when loading an old game.
                         const oldMaxHp = building.isDefenseGun ? 20 : 5;

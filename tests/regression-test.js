@@ -1209,11 +1209,32 @@ check('Research Lab costs 100 gold, pauses research when destroyed, and resumes 
     return problems;
 });
 
-check('Island.createBuildings()/generateShape()/collidesWith() produce a real 6-building layout, a real polygon, and real collision math', () => {
+check('older saves move the former first-slot lab state to the separate Research Lab', () => {
+    const problems = [];
+    const player = new Country(0, 'LegacyLab', '#00ff00', new Island(0, 0, 0), true);
+    gameState.countries = [player];
+    gameState.playerCountry = player;
+    player.buildResearchLab();
+    const save = buildSaveData();
+    save.countries[0].buildings = save.countries[0].buildings.filter(b => b.name !== 'Research Lab');
+    save.countries[0].buildings[0].built = true;
+    const restored = new Country(0, 'LegacyLab', '#00ff00', new Island(0, 0, 0), true);
+    gameState.countries = [restored];
+    gameState.playerCountry = restored;
+    applySaveData(save);
+    if (!restored.island.getResearchLab()) problems.push('legacy lab was lost during migration');
+    if (restored.island.buildings[0].destroyed || restored.island.buildings[0].isResearchLab) problems.push('Fleet Base was not restored separately');
+    return problems;
+});
+
+check('Island.createBuildings()/generateShape()/collidesWith() produce a separate Research Lab and real collision math', () => {
     const problems = [];
     const island = new Island(0, 0, 0);
-    if (island.buildings.length !== 6) problems.push(`expected 6 buildings from createBuildings(), got ${island.buildings.length}`);
+    if (island.buildings.length !== 7) problems.push(`expected 7 buildings from createBuildings(), got ${island.buildings.length}`);
     if (!island.buildings.some(b => b.isResearchLab)) problems.push('expected one building marked isResearchLab');
+    if (island.buildings[0].isResearchLab || island.buildings[6].name !== 'Research Lab') problems.push('Research Lab still occupies the Fleet Base slot');
+    const spriteUrls = vm.runInContext('SPRITE_URLS', context);
+    if (spriteUrls.struct6 !== 'Structures/radar.png' || spriteUrls.struct0 === spriteUrls.struct6) problems.push('research art is not assigned to its own building');
     if (!island.buildings.some(b => b.isHarbor)) problems.push('expected one building marked isHarbor');
     if (!island.buildings.some(b => b.isDefenseGun)) problems.push('expected one building marked isDefenseGun');
 
@@ -3252,10 +3273,10 @@ check('buildSaveData() -> applySaveData() round-trips turn, resources, research,
     return problems;
 });
 
-check('every planet building starts with 1000 HP, including the defense gun', () => {
+check('every planet building has 1000 max HP, including the separate Research Lab and defense gun', () => {
     const buildings = new Island(0, 0, 0).buildings;
     const problems = [];
-    if (buildings.length !== 6) problems.push(`expected all six planet buildings, got ${buildings.length}`);
+    if (buildings.length !== 7) problems.push(`expected all seven planet buildings, got ${buildings.length}`);
     buildings.forEach((building, index) => {
         if (building.hp !== 1000 || building.maxHp !== 1000) {
             problems.push(`building ${index} has ${building.hp}/${building.maxHp} HP instead of 1000/1000`);
@@ -7682,6 +7703,28 @@ check('Planet Radar I is prominent in INFO and RESEARCH, and both tabs show cont
     if (!document.getElementById('radarContacts').textContent.includes('Planet Radar I: 1,000 range')) problems.push('Radar I status and range are not shown');
     if (!document.getElementById('radarContacts').textContent.includes('700 units to planet') ||
         !document.getElementById('researchRadarContacts').textContent.includes('700 units to planet')) problems.push('both tabs do not show the radar contact distance');
+    return problems;
+});
+
+check('top center radar display counts down ship distance to the planet and hides when radar is destroyed', () => {
+    const problems = [];
+    const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
+    const enemy = new Country(1, 'Enemy', '#ff0000', new Island(10000, 0, 1), false);
+    const ship = new Unit(950, 0, 'deepglider', 1);
+    enemy.units = [ship];
+    gameState.countries = [player, enemy];
+    gameState.playerCountry = player;
+    gameState.gameStarted = true;
+    const hud = document.getElementById('incomingRadar');
+    player.buildRadar();
+    updateRadarContacts();
+    if (!hud || hud.hidden || !hud.textContent.includes('700 to planet')) problems.push('top radar did not show the incoming ship at 700 units');
+    ship.x -= 100;
+    updateRadarContacts();
+    if (!hud.textContent.includes('600 to planet')) problems.push('top radar distance did not count down as the ship approached');
+    player.island.getRadar().destroyed = true;
+    updateRadarContacts();
+    if (!hud.hidden) problems.push('top radar still displayed ships after its building was destroyed');
     return problems;
 });
 
