@@ -6,6 +6,7 @@
     "assignAttackTargets",
     "autoFirePlayerShips",
     "autoSaveGame",
+    "awardEnemyDestruction",
     "awardGalaxyBounty",
     "beginCampaignFromBriefing",
     "blendToward",

@@ -3551,7 +3551,7 @@
                     // countries - cheap (at most a few dozen countries x 6 buildings
                     // each), and takeDamage() itself only runs on real combat hits,
                     // never per frame.
-                    const owningCountry = gameState.playerCountry && gameState.countries.find(c => c.island.buildings.includes(this));
+                    const owningCountry = gameState.countries.find(c => c.island.buildings.includes(this));
                     const isOwnBuilding = owningCountry === gameState.playerCountry;
                     // Home-under-attack sound (2026-09-03, per direct request) - any
                     // hit on the active player's own building, not just a destroying
@@ -3561,6 +3561,7 @@
                     if (this.hp <= 0) {
                         this.hp = 0;
                         this.destroyed = true;
+                        if (owningCountry) awardEnemyDestruction(attackerCountryId, owningCountry.id);
                         // Building-destroyed sound (2026-09-03, per direct request) -
                         // "only when your troops destroy a building or one of your
                         // buildings gets destroyed".
@@ -4786,16 +4787,19 @@
             });
         }
 
-        const SHIP_KILL_REWARD = 25;
+        const ENEMY_KILL_REWARD = 25;
+        function awardEnemyDestruction(attackerCountryId, defenderCountryId) {
+            const attacker = gameState.countries.find(c => c.id === attackerCountryId);
+            const defender = gameState.countries.find(c => c.id === defenderCountryId);
+            if (!attacker || !attacker.isPlayer || !defender || attacker.team === defender.team) return;
+            attacker.resources += ENEMY_KILL_REWARD;
+            if (attacker === gameState.playerCountry && gameState.gameStarted) updateUI();
+        }
+
         function damageUnit(target, amount, attackerCountryId) {
             if (target.hp <= 0 || amount <= 0) return;
             target.hp -= amount;
-            if (target.hp > 0 || !target.isVessel()) return;
-            const attacker = gameState.countries.find(c => c.id === attackerCountryId);
-            const defender = gameState.countries.find(c => c.id === target.countryId);
-            if (!attacker || !attacker.isPlayer || !defender || attacker.team === defender.team) return;
-            attacker.resources += SHIP_KILL_REWARD;
-            if (attacker === gameState.playerCountry && gameState.gameStarted) updateUI();
+            if (target.hp <= 0) awardEnemyDestruction(attackerCountryId, target.countryId);
         }
 
         function processAttackMoveOrders() {

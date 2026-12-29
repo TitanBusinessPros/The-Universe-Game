@@ -7598,13 +7598,14 @@ check('idle player ships fire once at the nearest enemy vessel in range', () => 
     return problems;
 });
 
-check('damageUnit awards 25 gold once per enemy ship destroyed by a player', () => {
+check('damageUnit and Building.takeDamage award 25 gold for every enemy destroyed by a player', () => {
     const problems = [];
     const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
     const enemy = new Country(1, 'Enemy', '#ff0000', new Island(10000, 0, 1), false);
     const ally = new Country(2, 'Ally', '#00aaff', new Island(20000, 0, 2), false);
+    const alien = new Country(12, 'Alien World', '#aa00ff', new Island(30000, 0, 12), false);
     ally.team = player.team;
-    gameState.countries = [player, enemy, ally];
+    gameState.countries = [player, enemy, ally, alien];
     gameState.playerCountry = player;
     gameState.gameStarted = false;
     const startGold = player.resources;
@@ -7614,15 +7615,24 @@ check('damageUnit awards 25 gold once per enemy ship destroyed by a player', () 
     context.damageUnit(ship, 1000, player.id);
     if (player.resources !== startGold + 25) problems.push('same ship paid twice');
     context.damageUnit(new Unit(100, 0, 'blazefalcon', enemy.id), 1000, player.id);
+    context.damageUnit(new Unit(100, 0, 'cyborgdreadnought', alien.id), 1000, player.id);
+    context.damageUnit(new Unit(100, 0, 'groundpounders', alien.id), 1000, player.id);
+    if (player.resources !== startGold + 100) problems.push('aircraft or alien world unit kill did not pay 25 gold each');
     context.damageUnit(new Unit(100, 0, 'stormbreaker', ally.id), 1000, player.id);
     context.damageUnit(new Unit(100, 0, 'stormbreaker', enemy.id), 1000, enemy.id);
-    if (player.resources !== startGold + 25) problems.push('non-enemy or non-ship death paid the player');
+    context.awardEnemyDestruction(player.id, ally.id);
+    if (player.resources !== startGold + 100) problems.push('allied or enemy-caused death paid the player');
+    const alienBuilding = alien.island.buildings[1];
+    alienBuilding.hp = 10;
+    alienBuilding.takeDamage(10, player.id);
+    alienBuilding.takeDamage(10, player.id);
+    if (player.resources !== startGold + 125) problems.push('alien building kill did not pay exactly once');
     const gun = player.island.getDefenseGun();
     const gunTarget = new Unit(player.island.x + gun.x + 100, player.island.y + gun.y, 'stormbreaker', enemy.id);
     gunTarget.hp = 10;
     enemy.units = [gunTarget];
     player.defenseGunAttack();
-    if (player.resources !== startGold + 50) problems.push('home defense gun ship kill did not pay 25 gold');
+    if (player.resources !== startGold + 150) problems.push('home defense gun ship kill did not pay 25 gold');
     return problems;
 });
 
