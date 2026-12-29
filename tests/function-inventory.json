@@ -41,6 +41,7 @@
     "continueFromAutosave",
     "createSpaceElements",
     "damageNearHotsun",
+    "damageUnit",
     "describeCountryBonus",
     "describeCountryBonusHTML",
     "deselectAllUnits",

@@ -7598,6 +7598,34 @@ check('idle player ships fire once at the nearest enemy vessel in range', () => 
     return problems;
 });
 
+check('damageUnit awards 25 gold once per enemy ship destroyed by a player', () => {
+    const problems = [];
+    const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
+    const enemy = new Country(1, 'Enemy', '#ff0000', new Island(10000, 0, 1), false);
+    const ally = new Country(2, 'Ally', '#00aaff', new Island(20000, 0, 2), false);
+    ally.team = player.team;
+    gameState.countries = [player, enemy, ally];
+    gameState.playerCountry = player;
+    gameState.gameStarted = false;
+    const startGold = player.resources;
+    const ship = new Unit(100, 0, 'stormbreaker', enemy.id);
+    context.damageUnit(ship, 1000, player.id);
+    if (player.resources !== startGold + 25) problems.push('enemy ship kill did not pay 25 gold');
+    context.damageUnit(ship, 1000, player.id);
+    if (player.resources !== startGold + 25) problems.push('same ship paid twice');
+    context.damageUnit(new Unit(100, 0, 'blazefalcon', enemy.id), 1000, player.id);
+    context.damageUnit(new Unit(100, 0, 'stormbreaker', ally.id), 1000, player.id);
+    context.damageUnit(new Unit(100, 0, 'stormbreaker', enemy.id), 1000, enemy.id);
+    if (player.resources !== startGold + 25) problems.push('non-enemy or non-ship death paid the player');
+    const gun = player.island.getDefenseGun();
+    const gunTarget = new Unit(player.island.x + gun.x + 100, player.island.y + gun.y, 'stormbreaker', enemy.id);
+    gunTarget.hp = 10;
+    enemy.units = [gunTarget];
+    player.defenseGunAttack();
+    if (player.resources !== startGold + 50) problems.push('home defense gun ship kill did not pay 25 gold');
+    return problems;
+});
+
 check('clicking an enemy queues a ship or ground troop attack even after auto-fire used its turn', () => {
     const problems = [];
     const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
