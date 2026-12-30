@@ -1234,7 +1234,10 @@ check('Island.createBuildings()/generateShape()/collidesWith() produce a separat
     if (!island.buildings.some(b => b.isResearchLab)) problems.push('expected one building marked isResearchLab');
     if (island.buildings[0].isResearchLab || island.buildings[6].name !== 'Research Lab') problems.push('Research Lab still occupies the Fleet Base slot');
     const spriteUrls = vm.runInContext('SPRITE_URLS', context);
-    if (spriteUrls.struct6 !== 'Structures/radar.png' || spriteUrls.struct0 === spriteUrls.struct6) problems.push('research art is not assigned to its own building');
+    if (spriteUrls.struct6 !== 'Structures/Research Facility.png' ||
+        !fs.existsSync(path.join(path.dirname(GAME_PATH), spriteUrls.struct6))) problems.push('Research Lab art is missing');
+    if (spriteUrls.struct7 !== 'Structures/radar.png' ||
+        !fs.existsSync(path.join(path.dirname(GAME_PATH), spriteUrls.struct7))) problems.push('Planet Radar art is missing');
     if (!island.buildings.some(b => b.isHarbor)) problems.push('expected one building marked isHarbor');
     if (!island.buildings.some(b => b.isDefenseGun)) problems.push('expected one building marked isDefenseGun');
 
@@ -1246,6 +1249,37 @@ check('Island.createBuildings()/generateShape()/collidesWith() produce a separat
 
     if (!island.collidesWith(island.x, island.y)) problems.push('expected the island\'s own center to collide with itself');
     if (island.collidesWith(island.x + island.collisionSize + 50, island.y)) problems.push('expected a point well outside collisionSize to NOT collide');
+    return problems;
+});
+
+check('Island.draw() places the Research Facility and Radar sprites on their own planet buildings', () => {
+    const island = new Island(0, 0, 0);
+    const lab = island.buildings.find(b => b.isResearchLab);
+    lab.built = true;
+    lab.destroyed = false;
+    const radar = island.ensureRadar();
+    const sprites = vm.runInContext('SPRITES', context);
+    const oldLabSprite = sprites.struct6;
+    const oldRadarSprite = sprites.struct7;
+    const oldDrawImage = ctx.drawImage;
+    const labSprite = { name: 'research sprite' };
+    const radarSprite = { name: 'radar sprite' };
+    const draws = [];
+    sprites.struct6 = labSprite;
+    sprites.struct7 = radarSprite;
+    ctx.drawImage = (...args) => draws.push(args);
+    try {
+        island.draw();
+    } finally {
+        sprites.struct6 = oldLabSprite;
+        sprites.struct7 = oldRadarSprite;
+        ctx.drawImage = oldDrawImage;
+    }
+    const labDraw = draws.find(args => args[0] === labSprite);
+    const radarDraw = draws.find(args => args[0] === radarSprite);
+    const problems = [];
+    if (!labDraw || labDraw[1] !== lab.x || labDraw[2] !== lab.y) problems.push('Research Facility sprite was not drawn at the Research Lab');
+    if (!radarDraw || radarDraw[1] !== radar.x || radarDraw[2] !== radar.y) problems.push('Radar sprite was not drawn at the Planet Radar');
     return problems;
 });
 
@@ -3529,9 +3563,9 @@ check('Island.getMarineBase()/getWarFactory()/getProductionBuilding() find the r
     if (island.getProductionBuilding('warfactory') !== warFactory) problems.push('expected getProductionBuilding("warfactory") to match getWarFactory()');
     if (island.getProductionBuilding('nonsense') !== null) problems.push('expected an unknown key to return null');
 
-    marineBase.destroyed = true;
+    marineBase.takeDamage(9999);
     if (island.getMarineBase()) problems.push('expected getMarineBase() to return nothing once the Marine Base is destroyed');
-    warFactory.destroyed = true;
+    warFactory.takeDamage(9999);
     if (island.getWarFactory()) problems.push('expected getWarFactory() to return nothing once the War Factory is destroyed');
     return problems;
 });
@@ -3547,18 +3581,18 @@ check('canBuildUnit()/buildUnit() are blocked once the mapped building is destro
     if (!country.canBuildUnit('groundpounders')) problems.push('expected groundpounders (Marine Base) buildable before any building is destroyed');
     if (!country.canBuildUnit('radar')) problems.push('expected radar (War Factory) buildable before any building is destroyed');
 
-    island.getHarbor().destroyed = true;
+    island.getHarbor().takeDamage(9999);
     if (country.canBuildUnit('deepglider')) problems.push('expected deepglider blocked once the Harbor is destroyed');
     if (country.buildUnit('deepglider')) problems.push('expected buildUnit(deepglider) to fail once the Harbor is destroyed');
     if (!country.canBuildUnit('groundpounders')) problems.push('destroying the Harbor should not block groundpounders (Marine Base)');
     if (!country.canBuildUnit('radar')) problems.push('destroying the Harbor should not block radar (War Factory)');
 
-    island.getMarineBase().destroyed = true;
+    island.getMarineBase().takeDamage(9999);
     if (country.canBuildUnit('groundpounders')) problems.push('expected groundpounders blocked once the Marine Base is destroyed');
     if (country.buildUnit('groundpounders')) problems.push('expected buildUnit(groundpounders) to fail once the Marine Base is destroyed');
     if (!country.canBuildUnit('radar')) problems.push('destroying the Marine Base should not block radar (War Factory)');
 
-    island.getWarFactory().destroyed = true;
+    island.getWarFactory().takeDamage(9999);
     if (country.canBuildUnit('radar')) problems.push('expected radar blocked once the War Factory is destroyed');
     if (country.buildUnit('radar')) problems.push('expected buildUnit(radar) to fail once the War Factory is destroyed');
     return problems;
@@ -3748,8 +3782,42 @@ check('planet defense gun fires a green beam and uses the laser attack sound', (
         if (calls.length !== 1 || calls[0][0] !== home.id || calls[0][1] !== enemy.id) {
             problems.push(`expected the shared laser sound once for the gun's hit, got ${JSON.stringify(calls)}`);
         }
+        gun.takeDamage(9999);
+        home.resetAttacks();
+        const hpAfterDestruction = target.hp;
+        home.defenseGunAttack();
+        if (target.hp !== hpAfterDestruction || vm.runInContext('laserEffects', context).length !== 1) {
+            problems.push('destroyed Defense Gun still fired or damaged the target');
+        }
     } finally {
         vm.runInContext('playLaserAttackSound = this.__originalLaserSound; laserEffects = [];', context);
+    }
+    return problems;
+});
+
+check('planet defense gun hits ships from regular, alien, and roaming factions for 100 HP with a green beam', () => {
+    const problems = [];
+    const home = new Country(0, 'Defender', '#ff0000', new Island(0, 0, 0), false);
+    const spectator = new Country(2, 'Spectator', '#0000ff', new Island(10000, 10000, 2), true);
+    gameState.playerCountry = spectator; // beams should still appear when neither side is the player
+    const gun = home.island.getDefenseGun();
+    const targets = [
+        [1, 'stormbreaker'], [12, 'cyborgdreadnought'], [16, 'zoonparasite'],
+        [17, 'roufestreal'], [30, 'vrekthul'], [31, 'zhanqorr'],
+        [32, 'krallosith'], [33, 'felisgather']
+    ];
+    for (const [id, type] of targets) {
+        const enemy = new Country(id, type, '#ffffff', { x: 10000, y: 0, buildings: [] }, false);
+        const target = new Unit(home.island.x + gun.x + 100, home.island.y + gun.y, type, id);
+        target.hp = 300;
+        enemy.units = [target];
+        gameState.countries = [home, spectator, enemy];
+        home.resetAttacks();
+        vm.runInContext('laserEffects = []', context);
+        home.defenseGunAttack();
+        if (!target.isVessel() || target.hp !== 200) problems.push(`${type} took ${300 - target.hp} HP instead of 100`);
+        const effects = vm.runInContext('laserEffects', context);
+        if (effects.length !== 1 || effects[0].color !== '0,255,0') problems.push(`${type} did not receive a green beam`);
     }
     return problems;
 });
@@ -7744,7 +7812,7 @@ check('Planet Radar I is prominent in INFO and RESEARCH, and both tabs show cont
     return problems;
 });
 
-check('top center radar display counts down ship distance to the planet and hides when radar is destroyed', () => {
+check('top center radar display counts down ship distance and reports when radar is destroyed', () => {
     const problems = [];
     const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
     const enemy = new Country(1, 'Enemy', '#ff0000', new Island(10000, 0, 1), false);
@@ -7760,9 +7828,11 @@ check('top center radar display counts down ship distance to the planet and hide
     ship.x -= 100;
     updateRadarContacts();
     if (!hud.textContent.includes('600 to planet')) problems.push('top radar distance did not count down as the ship approached');
-    player.island.getRadar().destroyed = true;
+    player.island.getRadar().takeDamage(9999);
     updateRadarContacts();
-    if (!hud.hidden) problems.push('top radar still displayed ships after its building was destroyed');
+    if (hud.hidden || !hud.textContent.includes('PLANET RADAR DESTROYED') || hud.textContent.includes('to planet')) {
+        problems.push('top radar did not show its destroyed state or still displayed ship contacts');
+    }
     return problems;
 });
 

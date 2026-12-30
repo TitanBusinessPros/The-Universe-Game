@@ -1938,9 +1938,10 @@
                 enemy.units.forEach(unit => {
                     if (unit.hp <= 0 || !unit.isVessel()) return;
                     const centerDistance = Math.hypot(unit.x - country.island.x, unit.y - country.island.y);
-                    if (centerDistance <= range) {
+                    const distanceToSurface = Math.max(0, centerDistance - country.island.collisionSize);
+                    if (distanceToSurface <= range) {
                         contacts.push({ enemy, unit, centerDistance,
-                            distanceToPlanet: Math.max(0, Math.round(centerDistance - country.island.collisionSize)) });
+                            distanceToPlanet: Math.round(distanceToSurface) });
                     }
                 });
             });
@@ -1955,9 +1956,10 @@
             if (!panels.length || !country) return;
             const range = getPlanetRadarRange(country);
             const contacts = getPlanetRadarContacts(country);
+            const radarExists = country.island.buildings.some(b => b.name === 'Planet Radar');
             const tier = country.researchedTech.has('planet_radar_3') ? 'III'
                 : (country.researchedTech.has('planet_radar_2') ? 'II' : 'I');
-            const lines = !range ? ['Planet Radar I: not built.']
+            const lines = !range ? [radarExists ? 'Planet Radar I: destroyed. Rebuild for 250 gold.' : 'Planet Radar I: not built.']
                 : [`Planet Radar ${tier}: ${range.toLocaleString()} range`,
                     ...(contacts.length ? contacts.map(contact =>
                         `${contact.enemy.name} ${contact.unit.type}: ${contact.distanceToPlanet.toLocaleString()} units to planet`
@@ -1965,12 +1967,14 @@
             const report = lines.join('\n');
             panels.forEach(el => { if (el.textContent !== report) el.textContent = report; });
             if (incoming) {
-                incoming.hidden = !gameState.gameStarted || !range || contacts.length === 0;
+                incoming.hidden = !gameState.gameStarted;
                 if (!incoming.hidden) {
-                    const summary = `INCOMING SHIPS · ${contacts.length} DETECTED`;
+                    const summary = !range
+                        ? radarExists ? 'PLANET RADAR DESTROYED · REBUILD FOR 250 GOLD' : 'PLANET RADAR OFFLINE · BUILD FOR 250 GOLD'
+                        : `PLANET RADAR ${tier} · ${range.toLocaleString()} RANGE`;
                     const distances = contacts.slice(0, 4).map(contact =>
                         `${contact.enemy.name} ${contact.unit.type}: ${contact.distanceToPlanet.toLocaleString()} to planet`);
-                    const hudReport = [summary, ...distances].join('\n');
+                    const hudReport = [summary, ...(range ? (distances.length ? distances : ['No enemy ships in range']) : [])].join('\n');
                     if (incoming.textContent !== hudReport) incoming.textContent = hudReport;
                 }
             }
@@ -2768,7 +2772,8 @@
             // Map 3's roaming Felisgathers (2026-09-13) - see FELISGATHER_ID.
             'felisgather': 'https://raw.githubusercontent.com/TitanBusinessPros/The-Universe-Game/main/Map3Enemies/Felisgathers.png',
             'struct0': 'https://raw.githubusercontent.com/TitanBusinessPros/SGA-1/main/Building-2.png',
-            'struct6': 'Structures/radar.png',
+            'struct6': 'Structures/Research Facility.png',
+            'struct7': 'Structures/radar.png',
             'struct1': 'https://raw.githubusercontent.com/TitanBusinessPros/The-Universe-Game/main/Structures/Building-3.png',
             'struct2': 'https://raw.githubusercontent.com/TitanBusinessPros/SGA-1/main/Building-4.png',
             'struct3': 'https://raw.githubusercontent.com/TitanBusinessPros/The-Universe-Game/main/Structures/Building-5.png',
@@ -3945,8 +3950,8 @@
                 }
                 ctx.restore();
 
-                const structSpriteKeys = ['struct0', 'struct1', 'struct2', 'struct3', 'struct4', 'struct5', 'struct6'];
-                const structSizes = [[25, 18], [20, 25], [30, 20], [22, 22], [28, 16], [20, 20], [28, 28]]
+                const structSpriteKeys = ['struct0', 'struct1', 'struct2', 'struct3', 'struct4', 'struct5', 'struct6', 'struct7'];
+                const structSizes = [[25, 18], [20, 25], [30, 20], [22, 22], [28, 16], [20, 20], [30, 30], [30, 30]]
                     .map(s => [s[0] * PLANET_SCALE, s[1] * PLANET_SCALE]);
                 this.buildings.forEach((building, idx) => {
                     const structSprite = SPRITES[structSpriteKeys[idx]];
@@ -5175,10 +5180,7 @@
                 });
 
                 if (closestEnemy) {
-                    if (gameState.playerCountry &&
-                        (this.id === gameState.playerCountry.id || closestEnemy.countryId === gameState.playerCountry.id)) {
-                        fireLaserEffect('defense_gun', gunX, gunY, closestEnemy.x, closestEnemy.y);
-                    }
+                    fireLaserEffect('defense_gun', gunX, gunY, closestEnemy.x, closestEnemy.y);
                     playLaserAttackSound(this.id, closestEnemy.countryId);
                     damageUnit(closestEnemy, defenseGun.attackPower, this.id);
                     defenseGun.hasAttacked = true;

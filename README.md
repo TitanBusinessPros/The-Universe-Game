@@ -33,23 +33,17 @@ file.
   seconds (AI builds/moves/attacks on its turn), but mining income and
   research both tick continuously in real time (frame-rate independent),
   regardless of whose turn it is.
-- **Pause** ("⏸️ PAUSE GAME" button, renamed 2026-09-13 from "PAUSE TIMER"
-  since that label undersold what it does) — single-player Standard Game
+- **Pause** ("⏸️ PAUSE GAME" / "▶️ RESUME GAME" buttons in INFO and the
+  in-game controls) — single-player Standard Game
   and Campaign only (not hot-seat, since mining/research share one
   real-time clock across every human seat; pausing would freeze it for
   everyone, not just you). Actually stops the whole simulation, not just
   the turn clock — movement, mining/research, AI turns, and every
   order-issuing action (move, attack, cannon placement) all refuse to do
-  anything while paused, not only the auto-turn countdown. **Under live
-  investigation as of 2026-09-13**: a direct report ("enemy ships still
-  moving toward my planet, resources keep going up" while paused) has not
-  been reproduced despite extensive testing - jsdom, a real local browser,
-  and the actual deployed production site with real network asset loading
-  and real wall-clock time, including Android-Chrome-emulated touch input -
-  all show the simulation fully frozen. A temporary on-screen diagnostic
-  banner (`#debugHud`/`updateDebugHud()`, called first in `gameLoop()`
-  before any pause gating) is live to capture hard evidence directly from
-  an affected device; remove it once the real cause is found.
+  anything while paused, not only the auto-turn countdown. Planet, mine,
+  star, asteroid, and combat-effect animations also stop while paused.
+  A prior report of enemies/resources continuing during pause has not been
+  reproduced on an affected device; the diagnostic HUD remains available.
 - **Vision/sight range** is deliberately modest in Standard Game/hot-seat
   (`getHomeDefenseVisionRange()`/`getEffectiveSightRange()`) — enough to
   spot a real threat as a unit or homeworld actually gets close to one, but
@@ -64,6 +58,18 @@ file.
   player — their own research now prioritizes Mining Operations first
   whenever it's an available option, so they actually adopt the mining
   economy reliably instead of it depending on a uniform-random tech pick.
+  Ships carry up to 500 resources home, unload automatically, and return to
+  a live mine. The final partial load is delivered when no live mines remain;
+  an exhausted mine disappears and is omitted from saves.
+- **Planet Defense Gun and buildings** — every planet building starts with
+  1,000 HP. The Defense Gun fires a green laser with the regular laser sound
+  at enemies within 250 units of the gun (375 after Fortified Defenses).
+  Each hit removes 100 HP from any enemy ship, including alien and roaming
+  faction ships. Destroyed buildings stop providing research, radar, unit
+  production, or gun fire; the Research Lab and Planet Radar can be rebuilt.
+  The Research Lab and Planet Radar
+  use `Structures/Research Facility.png` and `Structures/radar.png` on the
+  planet. Older saves preserve each building's damage percentage when loaded.
 - **Defense Cannons** — a stationary, buildable turret (500 resources,
   requires a War Factory) placed in space up to 1,000 units from your own
   homeworld. Starts at 200 HP/500 range; a 4-tier "Cannon Targeting"
@@ -256,16 +262,30 @@ The in-game "Instructions" button opens a separate site/repo
 (`TitanBusinessPros/How-To-Play`, deployed the same way via GitHub Pages) -
 not part of this repo's own folder structure.
 
+## Changes made on 2026-12-22
+
+- `268ec7c` — made Pause/Resume visible in the game controls and froze
+  cosmetic animation during pause. Mining ships now head home immediately
+  at 500 cargo, deliver a final partial load, and return to mining. Empty
+  mines are removed from the map and saves.
+- `78fe8ae` — gave the planet Defense Gun a green beam and the existing
+  laser sound, with a 250-unit base range measured from the gun. All six
+  planet buildings now start at 1,000 HP; older saves scale their health
+  proportionally.
+- Both commits were pushed to `main` at
+  `https://github.com/TitanBusinessPros/The-Universe-Game`. After the second
+  change, 341 regression checks and 19 Chromium interaction checks passed.
+  GitHub Pages serves the game at
+  `https://titanbusinesspros.github.io/The-Universe-Game/`.
+
 ## Known gaps / roadmap
 
-- **Pause reported as still not fully working by at least one player**
-  ("enemy ships still moving toward my planet, resources keep going up"
-  while paused) as of 2026-09-13, not yet reproduced despite testing
-  against the real deployed site with real network/timing on both desktop
-  and Android-Chrome-emulated touch. A temporary `#debugHud` diagnostic
-  banner is live to capture evidence from an affected device - see the
-  Pause bullet above. Remove `#debugHud`/`updateDebugHud()` (and their
-  regression tests) once resolved.
+- **Prior pause report awaiting confirmation on an affected device** — a
+  player reported that enemies and resources continued changing during
+  pause. The 2026-12-22 change freezes cosmetic motion and makes the
+  Pause/Resume state clearer, while existing simulation checks pass. The
+  temporary `#debugHud` diagnostic banner remains for investigating any
+  continued game-state changes reported during pause.
 - No networked multiplayer yet — hot-seat is local-only groundwork for it.
   Firebase/backend work is tracked separately (nothing has actually been set
   up yet — no Firebase files/config exist anywhere in this repo's history).
