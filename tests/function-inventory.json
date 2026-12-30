@@ -93,6 +93,7 @@
     "openMapSelect",
     "openSingleMapSetup",
     "openStatsScreen",
+    "orderUnitMove",
     "pickAssignedTarget",
     "playBuildingDestroyedSound",
     "playEndgameSound",

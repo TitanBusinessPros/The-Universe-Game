@@ -60,8 +60,10 @@ file.
   whenever it's an available option, so they actually adopt the mining
   economy reliably instead of it depending on a uniform-random tech pick.
   Ships carry up to 500 resources home, unload automatically, and return to
-  a live mine. The final partial load is delivered when no live mines remain;
-  an exhausted mine disappears and is omitted from saves.
+  their chosen mine. When that mine runs dry they stop. Select a mining ship
+  and click another deposit to assign it, or click open space to move it away.
+  Move a ship with a partial load to its harbor to unload. An exhausted mine
+  disappears and is omitted from saves.
 - **Enemy ship radar** — a small, collapsible top-left display sweeps around
   and plots in-range enemy vessels and aircraft as red dots, including regular
   nations, aliens, and roaming factions. It shares the Planet Radar's
@@ -81,8 +83,8 @@ file.
   requires a War Factory) placed in space up to 1,000 units from your own
   homeworld. Starts at 200 HP/500 range; a 4-tier "Cannon Targeting"
   research chain pushes it to 300 HP/2,500 range. Invisible until an enemy
-  vessel is within 300 range, then fires automatically each turn for 25% of
-  the target's current HP (vessels only). The 12 named nations get the
+  vessel is within 300 range, then fires automatically each turn for 100 HP
+  damage (vessels only). The 12 named nations get the
   `C-1` art (neon yellow/blue laser); every other planet gets `C-2` (neon
   green/red).
 - **Tech tree** (`TECH_TREE`) — each nation's Research Lab (always building

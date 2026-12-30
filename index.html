@@ -1185,10 +1185,12 @@
                 <button onclick="buildUnit('cargohauler')">🚢 Cargohauler Ship (120💰)</button>
                 <button onclick="buildUnit('miningship')">⛏️ Mining Ship (80💰)</button>
                 <p style="font-size: 9px; margin-top: 5px; color: #ffaa00;">
-                    Mining Ship: No weapons, no defense. Fully automatic - flies itself to a
-                    resource deposit (see the map), collects 50💰 every 5 minutes up to a
-                    500💰 hold, then flies back to your harbor to unload before heading out
-                    again. Requires Mining Operations research - see the RESEARCH tab.
+                    Mining Ship: No weapons or defense. It chooses its first deposit, then
+                    collects 50💰 every 5 minutes up to a 500💰 hold. A full ship returns
+                    to your harbor and resumes that deposit. When the deposit runs dry, it
+                    stops. Select the ship and click a new deposit to mine it, or click
+                    open space to move away. Move it to your harbor to unload a partial hold.
+                    Requires Mining Operations research - see the RESEARCH tab.
                 </p>
 
                 <h3>ADVANCED VESSELS:</h3>
@@ -1238,8 +1240,8 @@
                 <button onclick="initiateCannonPlacement()">🛡️ Defense Cannon (500💰)</button>
                 <p style="font-size: 9px; margin-top: 10px; color: #ffaa00;">
                     Stationary - you place it yourself, up to 1,000 units from your homeworld.
-                    Auto-fires on any vessel that wanders into range, dealing 25% of its
-                    current HP every turn. Starts at 500 range/200 HP; the Cannon Targeting
+                    Auto-fires on any vessel that wanders into range, dealing 100 HP
+                    damage every turn. Starts at 500 range/200 HP; the Cannon Targeting
                     research chain pushes both up to 2,500 range/300 HP. Invisible to the
                     enemy until they're within 300 units of it.
                 </p>
@@ -1704,9 +1706,9 @@
         // own hold at MINING_SHIP_COLLECT_AMOUNT every MINING_SHIP_COLLECT_INTERVAL_SECONDS
         // (accrued every frame via frameDeltaTime, not per-turn) up to
         // MINING_SHIP_MAX_CARGO, then automatically flies back to its own country's
-        // harbor, unloads into the treasury, and automatically heads back out to the
-        // nearest live deposit - no player input needed. See updateMiningAndResearch()
-        // for the full state machine. Multiple ships at the same deposit each draw
+        // harbor, unloads into the treasury, and returns to its chosen deposit.
+        // When that deposit runs dry, it stops until given a new order. See
+        // updateMiningAndResearch() for the full state machine. Multiple ships each draw
         // independently, so they deplete it faster together.
         const MINING_SHIP_COLLECT_AMOUNT = 50;
         const MINING_SHIP_COLLECT_INTERVAL_SECONDS = 300; // 5 minutes
@@ -2156,10 +2158,8 @@
         // instead of waiting for a click. Never moves once placed (see
         // Unit.moveTo()'s own guard) and only ever targets vessels (see
         // canAttackUnit()), auto-firing once per turn (see Country.
-        // cannonAttack(), called from nextTurn()) for CANNON_DAMAGE_PERCENT of
-        // the target's CURRENT hp - not a flat attack number like every other
-        // unit (see getAttackPower()'s own comment on why it returns 0 for
-        // this type).
+        // cannonAttack(), called from nextTurn()) for 100 HP per hit
+        // (see getAttackPower() for why manual fire returns 0).
         //
         // Range and max HP both scale with a dedicated 4-tier research chain
         // (cannon_range_1..4 in TECH_TREE) - see getCannonTier(). Range is
@@ -2189,7 +2189,7 @@
         const CANNON_RANGE_TIERS = 4; // 500 -> 1000 -> 1500 -> 2000 -> 2500 (max)
         const CANNON_BASE_HP = 200;
         const CANNON_HP_STEP = 25; // 200 -> 225 -> 250 -> 275 -> 300 (max)
-        const CANNON_DAMAGE_PERCENT = 0.25;
+        const CANNON_DAMAGE = 100;
         const CANNON_PLACEMENT_MAX_RANGE = 1000;
         const CANNON_VISIBILITY_RANGE = 300;
         // A nation with 12+ as its own id is never one of the 12 named
@@ -4210,6 +4210,9 @@
                 // meaningless for any other type, but harmless to carry regardless,
                 // same convention as cargo/getCargoCapacity() above.
                 this.miningCargo = 0;
+                this.miningTarget = null; // chosen deposit coordinates, or null while idle/manual moving
+                this.miningAutoAssign = true; // one initial assignment only
+                this.miningReturning = false;
                 this.selected = false;
                 this.frozenTurns = 0;
                 this.frozenBy = null;
@@ -4329,14 +4332,9 @@
             }
 
             getAttackPower() {
-                // Defense Cannon (2026-09-12) - its real damage is
-                // percentage-based (CANNON_DAMAGE_PERCENT of the target's
-                // CURRENT hp, not a flat number - see Country.cannonAttack(),
-                // its only real attacker), so a flat "attack power" doesn't
-                // apply here. Returns 0 rather than a made-up flat number so
-                // a manual click-to-attack (this type is still a selectable
-                // Unit) can't quietly deal a second, wrong kind of damage on
-                // top of its own automatic per-turn attack.
+                // Defense Cannon fires only through Country.cannonAttack().
+                // Return 0 here so manual click-to-attack cannot land an extra
+                // hit in addition to its automatic 100 HP attack.
                 if (this.type === 'cannon') return 0;
                 // Nerfflasma Hole capture (2026-09-03, per direct request) - a trapped
                 // unit is fully disabled, not just immobile - zeroing its damage here
@@ -4848,10 +4846,10 @@
         // player input needed once a mining ship exists):
         //   1. Stationed within collectRange of a live deposit -> fill its own cargo
         //      hold (capped at MINING_SHIP_MAX_CARGO) at the tech-boosted rate.
-        //   2. Not near a live deposit and not full -> fly to the nearest live one.
-        //   3. Cargo full, or no live deposits remain -> fly home with the load.
-        //   4. Close enough to the harbor (or homeworld if it was destroyed) ->
-        //      unload into the treasury, then head to the next live deposit.
+        //   2. Fly only to the chosen deposit; never switch mines automatically.
+        //   3. Cargo full -> fly home, unload, then return to that same deposit.
+        //   4. A dry deposit or manual move cancels the mining route. A partial
+        //      load can still be delivered by moving the ship to its harbor.
         function updateMiningAndResearch() {
             gameState.countries.forEach(country => {
                 const finishingResearch = !!country.activeResearch;
@@ -4874,61 +4872,74 @@
 
                 country.units.forEach(unit => {
                     if (!unit.isMiningShip()) return;
+                    // A new ship picks its first mine once. Later choices come from
+                    // clicking a deposit with the ship selected.
+                    if (unit.miningAutoAssign) {
+                        const first = resourceDeposits.reduce((best, d) =>
+                            !d.isDepleted() && (!best || Math.hypot(unit.x - d.x, unit.y - d.y) <
+                                Math.hypot(unit.x - best.x, unit.y - best.y)) ? d : best, null);
+                        if (first) unit.miningTarget = { x: first.x, y: first.y };
+                        unit.miningAutoAssign = false;
+                    }
+                    const deposit = unit.miningTarget && resourceDeposits.find(d =>
+                        !d.isDepleted() && d.x === unit.miningTarget.x && d.y === unit.miningTarget.y);
+                    if (unit.miningTarget && !deposit) {
+                        unit.miningTarget = null;
+                        unit.miningReturning = false;
+                        unit.moveTo(unit.x, unit.y);
+                        if (country === gameState.playerCountry) updateUI();
+                        return;
+                    }
 
-                    // Collect first so a hold that reaches 500 is ordered home on this
-                    // frame. A ship with a full hold skips collection until delivery.
-                    const liveDeposit = unit.miningCargo < MINING_SHIP_MAX_CARGO
-                        ? resourceDeposits.find(d => !d.isDepleted() &&
-                            Math.hypot(unit.x - d.x, unit.y - d.y) <= collectRange)
-                        : null;
-                    if (liveDeposit) {
+                    const unloadPos = country.island.getHarborWorldPosition() || country.island;
+                    const distToHome = Math.hypot(unit.x - unloadPos.x, unit.y - unloadPos.y);
+                    // A manual move to the harbor also delivers a partial hold.
+                    if (!deposit) {
+                        if (unit.miningCargo > 0 && distToHome <= HARBOR_UNLOAD_RANGE) {
+                            country.resources += unit.miningCargo;
+                            unit.miningCargo = 0;
+                            if (country === gameState.playerCountry) updateUI();
+                        }
+                        return;
+                    }
+
+                    if (!unit.miningReturning && unit.miningCargo < MINING_SHIP_MAX_CARGO &&
+                        Math.hypot(unit.x - deposit.x, unit.y - deposit.y) <= collectRange) {
                         const amount = Math.min(
                             MINING_SHIP_MAX_CARGO - unit.miningCargo,
                             (hourlyRate / 3600) * frameDeltaTime,
-                            liveDeposit.resources
+                            deposit.resources
                         );
-                        liveDeposit.resources -= amount;
+                        deposit.resources -= amount;
                         unit.miningCargo += amount;
-                        if (liveDeposit.isDepleted()) {
-                            resourceDeposits.splice(resourceDeposits.indexOf(liveDeposit), 1);
-                        } else if (unit.miningCargo < MINING_SHIP_MAX_CARGO) {
+                        if (deposit.isDepleted()) {
+                            resourceDeposits.splice(resourceDeposits.indexOf(deposit), 1);
+                            unit.miningTarget = null;
+                            unit.miningReturning = false;
+                            unit.moveTo(unit.x, unit.y);
+                            if (country === gameState.playerCountry) updateUI();
+                            return;
+                        }
+                        if (unit.miningCargo < MINING_SHIP_MAX_CARGO) {
                             return;
                         }
                     }
 
-                    const moreResources = resourceDeposits.some(d => !d.isDepleted());
-                    // Bring home the final partial load too when every mine is empty.
-                    if (unit.miningCargo >= MINING_SHIP_MAX_CARGO ||
-                        (unit.miningCargo > 0 && !moreResources)) {
-                        // A destroyed harbor must not strand mined resources forever.
-                        const unloadPos = country.island.getHarborWorldPosition() || country.island;
-                        const distToHome = Math.hypot(unit.x - unloadPos.x, unit.y - unloadPos.y);
+                    if (unit.miningReturning || unit.miningCargo >= MINING_SHIP_MAX_CARGO) {
+                        unit.miningReturning = true;
                         if (distToHome > HARBOR_UNLOAD_RANGE) {
                             unit.moveTo(unloadPos.x, unloadPos.y);
                             return;
                         }
                         country.resources += unit.miningCargo;
                         unit.miningCargo = 0;
+                        unit.miningReturning = false;
                         if (country === gameState.playerCountry) updateUI();
                     }
-
-                    let nearest = null, nearestDist = Infinity;
-                    resourceDeposits.forEach(d => {
-                        if (d.isDepleted()) return;
-                        const dist = Math.hypot(unit.x - d.x, unit.y - d.y);
-                        if (dist < nearestDist) { nearestDist = dist; nearest = d; }
-                    });
-                    if (nearest) {
-                        // Spread onto a ring instead of the deposit's exact center - see
-                        // GOLDEN_ANGLE/MINING_SHIP_SPREAD_RADIUS's comment above.
-                        const angle = (unit.id * GOLDEN_ANGLE) % (Math.PI * 2);
-                        unit.moveTo(
-                            nearest.x + Math.cos(angle) * MINING_SHIP_SPREAD_RADIUS,
-                            nearest.y + Math.sin(angle) * MINING_SHIP_SPREAD_RADIUS
-                        );
-                    } else {
-                        unit.moveTo(unit.x, unit.y);
-                    }
+                    // Spread ships around the chosen deposit without changing targets.
+                    const angle = (unit.id * GOLDEN_ANGLE) % (Math.PI * 2);
+                    unit.moveTo(deposit.x + Math.cos(angle) * MINING_SHIP_SPREAD_RADIUS,
+                        deposit.y + Math.sin(angle) * MINING_SHIP_SPREAD_RADIUS);
                 });
             });
         }
@@ -5298,16 +5309,12 @@
                 });
             }
 
-            // Defense Cannon auto-fire (2026-09-12, per direct request: "its
-            // attack will take whatever vessel it is aimed at by 25% each
-            // turn") - called once per turn from nextTurn(), same cadence as
+            // Defense Cannon auto-fire: 100 HP per hit, called once per turn
+            // from nextTurn(), same cadence as
             // defenseGunAttack() below, for every one of this country's own
             // cannons independently (a Defense Gun building is one-per-
             // homeworld; cannons are however many the player/AI has placed).
-            // Percentage-based damage, not a flat number (see Unit.
-            // getAttackPower()'s own comment on why it returns 0 for this
-            // type) - scales with whatever's actually being hit instead of
-            // being tuned for one specific vessel type.
+            // See Unit.getAttackPower() for why manual attacks return 0.
             cannonAttack() {
                 this.units.forEach(cannon => {
                     if (cannon.type !== 'cannon' || cannon.hasAttacked) return;
@@ -5327,7 +5334,7 @@
                         fireLaserEffect(laserKey, cannon.x, cannon.y, closestEnemy.x, closestEnemy.y);
                     }
                     playLaserAttackSound(this.id, closestEnemy.countryId);
-                    damageUnit(closestEnemy, closestEnemy.hp * CANNON_DAMAGE_PERCENT, this.id);
+                    damageUnit(closestEnemy, CANNON_DAMAGE, this.id);
                     cannon.hasAttacked = true;
                 });
             }
@@ -7291,6 +7298,21 @@
             updateUI();
         }
 
+        function orderUnitMove(unit, x, y, deposit = null) {
+            unit.attackMoveTarget = null;
+            if (unit.isMiningShip()) {
+                unit.miningAutoAssign = false;
+                unit.miningReturning = false;
+                unit.miningTarget = deposit ? { x: deposit.x, y: deposit.y } : null;
+                if (deposit) {
+                    const angle = (unit.id * GOLDEN_ANGLE) % (Math.PI * 2);
+                    x = deposit.x + Math.cos(angle) * MINING_SHIP_SPREAD_RADIUS;
+                    y = deposit.y + Math.sin(angle) * MINING_SHIP_SPREAD_RADIUS;
+                }
+            }
+            unit.moveTo(x, y);
+        }
+
         function selectUnit(unit) {
             gameState.selectedUnit = unit;
             gameState.selectedUnits = [unit];
@@ -7842,6 +7864,8 @@
                     units: c.units.map(u => ({
                         x: u.x,
                         y: u.y,
+                        targetX: u.targetX,
+                        targetY: u.targetY,
                         type: u.type,
                         hp: u.hp,
                         hasAttacked: u.hasAttacked,
@@ -7852,6 +7876,9 @@
                         turnsSinceLastMine: u.turnsSinceLastMine,
                         attackWaveTargetId: u.attackWaveTargetId,
                         miningCargo: u.miningCargo,
+                        miningTarget: u.miningTarget,
+                        miningAutoAssign: u.miningAutoAssign,
+                        miningReturning: u.miningReturning,
                         cargo: u.cargo.map(cu => ({
                             type: cu.type,
                             hp: cu.hp
@@ -7996,6 +8023,10 @@
                     // RAIDER_PACK_BASE_ID), where using idx here would silently
                     // reassign every reloaded unit to the wrong owner.
                     const unit = new Unit(savedUnit.x, savedUnit.y, savedUnit.type, country.id);
+                    if (Number.isFinite(savedUnit.targetX) && Number.isFinite(savedUnit.targetY)) {
+                        unit.targetX = savedUnit.targetX;
+                        unit.targetY = savedUnit.targetY;
+                    }
                     unit.hp = savedUnit.hp;
                     unit.hasAttacked = savedUnit.hasAttacked;
                     unit.isInHarbor = savedUnit.isInHarbor;
@@ -8005,6 +8036,10 @@
                     if (typeof savedUnit.turnsSinceLastMine === 'number') unit.turnsSinceLastMine = savedUnit.turnsSinceLastMine;
                     if (typeof savedUnit.attackWaveTargetId === 'number') unit.attackWaveTargetId = savedUnit.attackWaveTargetId;
                     if (typeof savedUnit.miningCargo === 'number') unit.miningCargo = savedUnit.miningCargo;
+                    if (savedUnit.miningTarget && Number.isFinite(savedUnit.miningTarget.x) && Number.isFinite(savedUnit.miningTarget.y))
+                        unit.miningTarget = { x: savedUnit.miningTarget.x, y: savedUnit.miningTarget.y };
+                    if (typeof savedUnit.miningAutoAssign === 'boolean') unit.miningAutoAssign = savedUnit.miningAutoAssign;
+                    if (typeof savedUnit.miningReturning === 'boolean') unit.miningReturning = savedUnit.miningReturning;
 
                     if (savedUnit.cargo) {
                         unit.cargo = savedUnit.cargo.map(savedCargo => {
@@ -8603,9 +8638,9 @@
             if (!country) { document.getElementById('unitInspector').style.display = 'none'; return; }
             const inspector = document.getElementById('unitInspector');
             const content = document.getElementById('inspectorContent');
-            // Defense Cannon (2026-09-12) - its real damage is a percentage
-            // of the target's own hp, not a flat number (see Unit.
-            // getAttackPower()'s own comment) - built as a plain variable,
+            // Defense Cannon's automatic damage is shown separately from
+            // Unit.getAttackPower() (which disables manual extra shots).
+            // Built as a plain variable,
             // not a template literal nested inside the outer one below. This
             // project's own dangling-call scanner (tests/regression-test.js)
             // can't see through backticks nested inside other backticks, and
@@ -8615,7 +8650,7 @@
             // stray apostrophe, which the scanner would then misread as
             // opening yet another real quoted string.
             const attackPowerLine = unit.type === 'cannon'
-                ? `${Math.round(CANNON_DAMAGE_PERCENT * 100)}% of target hp per turn`
+                ? `${CANNON_DAMAGE} HP per turn`
                 : unit.getAttackPower();
 
             let html = `
@@ -8761,9 +8796,8 @@
                     const selected = gameState.selectedUnits.some(su => su.id === unit.id);
                     const attackedClass = unit.hasAttacked ? 'attacked' : '';
                     const inHarborBadge = unit.isGroundUnit() && unit.isInHarbor ? '<span class="ground-unit-badge">IN HARBOR</span>' : '';
-                    // Defense Cannon (2026-09-12) - its real damage is a % of
-                    // the target's own hp, not a flat number (see Unit.
-                    // getAttackPower()'s own comment), so its stat line reads
+                    // Defense Cannon uses its automatic 100 HP attack rather
+                    // than Unit.getAttackPower(), so its stat line reads
                     // differently. Built as a plain variable, not nested
                     // template literals inside the unitsHtml template below -
                     // this project's own dangling-call scanner (tests/
@@ -8772,8 +8806,12 @@
                     // them as string content (or vice versa) for the rest of
                     // the file.
                     const statLine = unit.type === 'cannon'
-                        ? `ATK: ${Math.round(CANNON_DAMAGE_PERCENT * 100)}% HP/turn | RANGE: ${unit.getRange().toLocaleString()}`
+                        ? `ATK: ${CANNON_DAMAGE} HP/turn | RANGE: ${unit.getRange().toLocaleString()}`
                         : `ATK: ${unit.getAttackPower()}`;
+                    const miningStatus = unit.isMiningShip()
+                        ? '<br>CARGO: ' + Math.round(unit.miningCargo) + '/' + MINING_SHIP_MAX_CARGO +
+                            ' | ' + (unit.miningReturning ? 'RETURNING' : unit.miningTarget ? 'MINING' : 'AWAITING ORDERS')
+                        : '';
                     let actionButtonsHtml = '';
                     if (selected && gameState.selectedUnits.length === 1) {
                         if (unit.type === 'cannon') {
@@ -8794,6 +8832,7 @@
                             ${unit.canAttackBuildings() ? ' 🏢 ' : ''}
                             ${inHarborBadge}<br>
                             HP: ${Math.round(unit.hp)}/${unit.maxHp} | ${statLine}
+                            ${miningStatus}
                             ${actionButtonsHtml}
                         </div>
                     `;
@@ -9498,15 +9537,17 @@
                 if (!clickedEnemy) {
                     clickedEnemy = blackHoles.some(hole => Math.hypot(hole.x - worldX, hole.y - worldY) < hole.size + 100);
                 }
-                gameState.actionMode = clickedEnemy ? 'attack' : 'move';
+                gameState.actionMode = gameState.selectedUnits.every(u => u.isMiningShip())
+                    ? 'move' : (clickedEnemy ? 'attack' : 'move');
             }
 
             if (gameState.actionMode === 'move' && gameState.selectedUnits.length > 0) {
+                const deposit = resourceDeposits.find(d => !d.isDepleted() &&
+                    Math.hypot(d.x - worldX, d.y - worldY) <= d.size);
                 gameState.selectedUnits.forEach((unit, index) => {
                     const offsetX = (index % 3 - 1) * 30;
                     const offsetY = (Math.floor(index / 3) - 1) * 30;
-                    unit.attackMoveTarget = null; // a manual move order cancels any standing attack-move chase
-                    unit.moveTo(worldX + offsetX, worldY + offsetY);
+                    orderUnitMove(unit, worldX + offsetX, worldY + offsetY, deposit);
                 });
                 deselectAllUnits();
             } else if (gameState.actionMode === 'attack' && gameState.selectedUnits.length > 0) {
@@ -9920,11 +9961,12 @@
                     } else if (gameState.selectedUnits.length > 0) {
                         // Plain click on the minimap with units already selected - send them
                         // there, then release the selection (same as a main-map move click).
+                        const deposit = resourceDeposits.find(d => !d.isDepleted() &&
+                            Math.hypot(d.x - w.x, d.y - w.y) <= d.size);
                         gameState.selectedUnits.forEach((unit, index) => {
                             const offsetX = (index % 3 - 1) * 60;
                             const offsetY = (Math.floor(index / 3) - 1) * 60;
-                            unit.attackMoveTarget = null; // a manual move order cancels any standing attack-move chase
-                            unit.moveTo(w.x + offsetX, w.y + offsetY);
+                            orderUnitMove(unit, w.x + offsetX, w.y + offsetY, deposit);
                         });
                         deselectAllUnits();
                     } else {

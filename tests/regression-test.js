@@ -127,7 +127,7 @@ if (failures.length > 0) {
 }
 
 vm.runInContext(
-    'this.__test = { Country, Island, Unit, Building, gameState, setDifficulty, DIFFICULTY_PRESETS, checkGameOver, switchToNextHumanSeat, ResourceDeposit, resourceDeposits, updateMiningAndResearch, spawnResourceDeposits, TECH_TREE, UNIT_TECH_REQUIREMENTS, UNIT_BUILDING_REQUIREMENTS, PRODUCTION_BUILDING_LABELS, DEPOSIT_INCOME_PER_HOUR, GalaxyCore, galaxyCores, spawnGalaxyCore, healNearGalaxyCores, GALAXY_CORE_SIZE, GALAXY_CORE_HEAL_RANGE, GALAXY_CORE_HEAL_PERCENT, spawnGalaxyBounty, awardGalaxyBounty, GALAXY_BOUNTY_SIZE, GALAXY_BOUNTY_GOLD_PER_ROUND, GALAXY_BOUNTY_MIN_SHIPS, GALAXY_BOUNTY_QUALIFY_RANGE, introMusic, INTRO_MUSIC_URL, setSoundEnabled, enableSoundAutomatically, enterGameplay, toggleSound, playLaserAttackSound, LASER_SOUND_URL, playHomeUnderAttackSound, HOME_UNDER_ATTACK_SOUND_URL, playEndgameSound, ENDGAME_SOUND_URL, showGameOver, BlackHole, blackHoles, spawnBlackHole, updateBlackHoles, BLACK_HOLE_SIZE, BLACK_HOLE_MAX_HP, BLACK_HOLE_SPEED, BLACK_HOLE_CAPTURE_RANGE, BLACK_HOLE_IMAGE_URL, DEPOSIT_STARTING_RESOURCES, DEPOSIT_COLLECT_RANGE, DEPOSIT_SIZE_RATIO, MINING_SHIP_COLLECT_AMOUNT, MINING_SHIP_COLLECT_INTERVAL_SECONDS, MINING_SHIP_MAX_CARGO, MINING_SHIP_SPREAD_RADIUS, GALAXY_SPACING_SCALE, MAP_WIDTH, MAP_HEIGHT, canvas, canPause, togglePause, buildUnit, researchTech, COUNTRY_BONUSES, updateUI, UNIT_SPEEDS, AUTOSAVE_KEY, openSingleMapSetup, closeSingleMapSetup, startGame, closeVideo, buildCampaignStages, buildStageObjectives, selectCampaignNation, startCampaignStage, showCampaignStageComplete, saveCampaignProgress, clearCampaignProgress, resumeCampaign, campaignCountryName, CAMPAIGN_KEY, lifetimeStats, saveLifetimeStats, applySaveData, buildSaveData, autoSaveGame, spaceMines, missiles, laserEffects, camera, TURN_TIME_SECONDS, COUNTRY_NAMES, COUNTRY_COLORS, openCampaignNationSelect, closeCampaignNationSelect, CAMPAIGN_ALIEN_WAVES, CAMPAIGN_OUTPOST_COUNTS, continueFromAutosave, startHotSeatGame, switchTab, selectUnit, deselectAllUnits, selectMultipleUnits, setActionMode, cancelAction, centerOnPlayer, chooseDifficulty, isOnMinimap, minimapToWorld, worldToMinimap, getGalaxyBounds, minimapBounds, MINIMAP_WIDTH, MINIMAP_HEIGHT, MINIMAP_MARGIN_TOP, MINIMAP_MARGIN_RIGHT, HARBOR_LOAD_RANGE, HARBOR_UNLOAD_RANGE, TROOP_PICKUP_RANGE, formatTime, updateUnitInspector, hasRadarDetection, queueImageLoad, makeStarLayer, describeCountryBonus, describeCountryBonusHTML, processAttackMoveOrders, toggleUI, viewAll, updateTimer, nextTurn, buildResearchStatusHtml, openInstructions, loadSprites, clearAutosave, showCampaignBriefing, beginCampaignFromBriefing, campaignNationPosition, campaignAlienPosition, campaignOutpostPosition, spawnCampaignGarrison, playUIClickSound, toggleCampaignObjectives, toggleLegend, updateCampaignObjectivesPanel, openStatsScreen, closeStatsScreen, getLaserColor, lightenRgb, fireLaserEffect, LASER_COLORS, DEFAULT_LASER_COLOR, getEffectiveSightRange, getHomeDefenseVisionRange, HOME_DEFENSE_VISION_RANGE, UNIT_SIGHT_RANGE, RADAR_SIGHT_RANGE, createSpaceElements, drawSpaceBackground, whenImagesReady, spaceElements, loadMineImage, mineImage, assignAttackTargets, guaranteeNearestAttackersForHumans, reassignEliminatedAttackTargets, pickAssignedTarget, AI_HUNT_PLAYER_BIAS, AI_HUNT_RADIUS, randomSpreadPosition, PLANET_MIN_SEPARATION, farthestPlanetRadius, GALAXY_LANDMARK_CORNER_DIR, PLANET_SPREAD_MULTIPLIER, nearestMinimapLandmark, spawnHotsun, damageNearHotsun, HOTSUN_IMAGE_URL, HOTSUN_SIZE, HOTSUN_RADIATION_RANGE, HOTSUN_DAMAGE_PERCENT, PLANET_SCALE, updateFogOfWar, toggleFogOfWar, drawMinimap, isPointRevealed, revealRegion, drawFogOfWarOverlay, isGroundUnitInCargo, BUILDING_ATTACKER_TYPES, ctx, MAP_CONFIGS, openMapSelect, closeMapSelect, chooseMap, populateMapGrid, showMapDetails, closeMapDetails, applyMapBackground, spaceBackgroundImage, SPACE_BACKGROUND_URL, MAP_IMAGE_URLS, RAIDER_PACK_TYPES, RAIDER_PACK_SIZE, RAIDER_PACK_BASE_ID, spawnAlienRaiderPacks, clearAlienRaiderPacks, ALIEN_ONLY_UNIT_TYPES, FELISGATHER_COUNT, FELISGATHER_HP, FELISGATHER_CONVERT_RANGE, FELISGATHER_ID, spawnFelisgathers, clearFelisgathers, MAP_PLANET_LAYOUTS, MAP_LAYOUT_LABELS, sampleLayoutCandidate, spreadPositionForLayout, repositionPlanetsForMap, GALAXY_LANDMARK_MAX_SCREEN_FRACTION, isNamedNationId, getCannonTier, initiateCannonPlacement, blendToward, LASER_CORE_COLORS, CANNON_COST, CANNON_BASE_RANGE, CANNON_RANGE_STEP, CANNON_RANGE_TIERS, CANNON_BASE_HP, CANNON_HP_STEP, CANNON_DAMAGE_PERCENT, CANNON_PLACEMENT_MAX_RANGE, CANNON_VISIBILITY_RANGE, gameLoop, confirmExitGame, autoFirePlayerShips, getPlanetRadarRange, getPlanetRadarContacts, updateRadarContacts, buildRadar };',
+    'this.__test = { Country, Island, Unit, Building, gameState, setDifficulty, DIFFICULTY_PRESETS, checkGameOver, switchToNextHumanSeat, ResourceDeposit, resourceDeposits, updateMiningAndResearch, spawnResourceDeposits, TECH_TREE, UNIT_TECH_REQUIREMENTS, UNIT_BUILDING_REQUIREMENTS, PRODUCTION_BUILDING_LABELS, DEPOSIT_INCOME_PER_HOUR, GalaxyCore, galaxyCores, spawnGalaxyCore, healNearGalaxyCores, GALAXY_CORE_SIZE, GALAXY_CORE_HEAL_RANGE, GALAXY_CORE_HEAL_PERCENT, spawnGalaxyBounty, awardGalaxyBounty, GALAXY_BOUNTY_SIZE, GALAXY_BOUNTY_GOLD_PER_ROUND, GALAXY_BOUNTY_MIN_SHIPS, GALAXY_BOUNTY_QUALIFY_RANGE, introMusic, INTRO_MUSIC_URL, setSoundEnabled, enableSoundAutomatically, enterGameplay, toggleSound, playLaserAttackSound, LASER_SOUND_URL, playHomeUnderAttackSound, HOME_UNDER_ATTACK_SOUND_URL, playEndgameSound, ENDGAME_SOUND_URL, showGameOver, BlackHole, blackHoles, spawnBlackHole, updateBlackHoles, BLACK_HOLE_SIZE, BLACK_HOLE_MAX_HP, BLACK_HOLE_SPEED, BLACK_HOLE_CAPTURE_RANGE, BLACK_HOLE_IMAGE_URL, DEPOSIT_STARTING_RESOURCES, DEPOSIT_COLLECT_RANGE, DEPOSIT_SIZE_RATIO, MINING_SHIP_COLLECT_AMOUNT, MINING_SHIP_COLLECT_INTERVAL_SECONDS, MINING_SHIP_MAX_CARGO, MINING_SHIP_SPREAD_RADIUS, GALAXY_SPACING_SCALE, MAP_WIDTH, MAP_HEIGHT, canvas, canPause, togglePause, buildUnit, researchTech, COUNTRY_BONUSES, updateUI, UNIT_SPEEDS, AUTOSAVE_KEY, openSingleMapSetup, closeSingleMapSetup, startGame, closeVideo, buildCampaignStages, buildStageObjectives, selectCampaignNation, startCampaignStage, showCampaignStageComplete, saveCampaignProgress, clearCampaignProgress, resumeCampaign, campaignCountryName, CAMPAIGN_KEY, lifetimeStats, saveLifetimeStats, applySaveData, buildSaveData, autoSaveGame, spaceMines, missiles, laserEffects, camera, TURN_TIME_SECONDS, COUNTRY_NAMES, COUNTRY_COLORS, openCampaignNationSelect, closeCampaignNationSelect, CAMPAIGN_ALIEN_WAVES, CAMPAIGN_OUTPOST_COUNTS, continueFromAutosave, startHotSeatGame, switchTab, selectUnit, deselectAllUnits, selectMultipleUnits, setActionMode, orderUnitMove, cancelAction, centerOnPlayer, chooseDifficulty, isOnMinimap, minimapToWorld, worldToMinimap, getGalaxyBounds, minimapBounds, MINIMAP_WIDTH, MINIMAP_HEIGHT, MINIMAP_MARGIN_TOP, MINIMAP_MARGIN_RIGHT, HARBOR_LOAD_RANGE, HARBOR_UNLOAD_RANGE, TROOP_PICKUP_RANGE, formatTime, updateUnitInspector, hasRadarDetection, queueImageLoad, makeStarLayer, describeCountryBonus, describeCountryBonusHTML, processAttackMoveOrders, toggleUI, viewAll, updateTimer, nextTurn, buildResearchStatusHtml, openInstructions, loadSprites, clearAutosave, showCampaignBriefing, beginCampaignFromBriefing, campaignNationPosition, campaignAlienPosition, campaignOutpostPosition, spawnCampaignGarrison, playUIClickSound, toggleCampaignObjectives, toggleLegend, updateCampaignObjectivesPanel, openStatsScreen, closeStatsScreen, getLaserColor, lightenRgb, fireLaserEffect, LASER_COLORS, DEFAULT_LASER_COLOR, getEffectiveSightRange, getHomeDefenseVisionRange, HOME_DEFENSE_VISION_RANGE, UNIT_SIGHT_RANGE, RADAR_SIGHT_RANGE, createSpaceElements, drawSpaceBackground, whenImagesReady, spaceElements, loadMineImage, mineImage, assignAttackTargets, guaranteeNearestAttackersForHumans, reassignEliminatedAttackTargets, pickAssignedTarget, AI_HUNT_PLAYER_BIAS, AI_HUNT_RADIUS, randomSpreadPosition, PLANET_MIN_SEPARATION, farthestPlanetRadius, GALAXY_LANDMARK_CORNER_DIR, PLANET_SPREAD_MULTIPLIER, nearestMinimapLandmark, spawnHotsun, damageNearHotsun, HOTSUN_IMAGE_URL, HOTSUN_SIZE, HOTSUN_RADIATION_RANGE, HOTSUN_DAMAGE_PERCENT, PLANET_SCALE, updateFogOfWar, toggleFogOfWar, drawMinimap, isPointRevealed, revealRegion, drawFogOfWarOverlay, isGroundUnitInCargo, BUILDING_ATTACKER_TYPES, ctx, MAP_CONFIGS, openMapSelect, closeMapSelect, chooseMap, populateMapGrid, showMapDetails, closeMapDetails, applyMapBackground, spaceBackgroundImage, SPACE_BACKGROUND_URL, MAP_IMAGE_URLS, RAIDER_PACK_TYPES, RAIDER_PACK_SIZE, RAIDER_PACK_BASE_ID, spawnAlienRaiderPacks, clearAlienRaiderPacks, ALIEN_ONLY_UNIT_TYPES, FELISGATHER_COUNT, FELISGATHER_HP, FELISGATHER_CONVERT_RANGE, FELISGATHER_ID, spawnFelisgathers, clearFelisgathers, MAP_PLANET_LAYOUTS, MAP_LAYOUT_LABELS, sampleLayoutCandidate, spreadPositionForLayout, repositionPlanetsForMap, GALAXY_LANDMARK_MAX_SCREEN_FRACTION, isNamedNationId, getCannonTier, initiateCannonPlacement, blendToward, LASER_CORE_COLORS, CANNON_COST, CANNON_BASE_RANGE, CANNON_RANGE_STEP, CANNON_RANGE_TIERS, CANNON_BASE_HP, CANNON_HP_STEP, CANNON_DAMAGE, CANNON_PLACEMENT_MAX_RANGE, CANNON_VISIBILITY_RANGE, gameLoop, confirmExitGame, autoFirePlayerShips, getPlanetRadarRange, getPlanetRadarContacts, updateRadarContacts, buildRadar };',
     context,
     { filename: 'grab-refs.js' }
 );
@@ -147,7 +147,7 @@ const {
     saveLifetimeStats, applySaveData, buildSaveData, autoSaveGame, spaceMines, missiles, laserEffects, camera,
     TURN_TIME_SECONDS, COUNTRY_NAMES, COUNTRY_COLORS, openCampaignNationSelect, closeCampaignNationSelect,
     CAMPAIGN_ALIEN_WAVES, CAMPAIGN_OUTPOST_COUNTS, continueFromAutosave, startHotSeatGame, switchTab, selectUnit,
-    deselectAllUnits, selectMultipleUnits, setActionMode, cancelAction, centerOnPlayer, chooseDifficulty, isOnMinimap,
+    deselectAllUnits, selectMultipleUnits, setActionMode, orderUnitMove, cancelAction, centerOnPlayer, chooseDifficulty, isOnMinimap,
     minimapToWorld, worldToMinimap, getGalaxyBounds, minimapBounds, MINIMAP_WIDTH, MINIMAP_HEIGHT, MINIMAP_MARGIN_TOP,
     MINIMAP_MARGIN_RIGHT, HARBOR_LOAD_RANGE, HARBOR_UNLOAD_RANGE, TROOP_PICKUP_RANGE, formatTime, updateUnitInspector,
     hasRadarDetection, queueImageLoad, makeStarLayer, describeCountryBonus, describeCountryBonusHTML,
@@ -169,7 +169,7 @@ const {
     MAP_PLANET_LAYOUTS, MAP_LAYOUT_LABELS, sampleLayoutCandidate, spreadPositionForLayout, repositionPlanetsForMap,
     GALAXY_LANDMARK_MAX_SCREEN_FRACTION, isNamedNationId, getCannonTier, initiateCannonPlacement, blendToward,
     LASER_CORE_COLORS, CANNON_COST, CANNON_BASE_RANGE, CANNON_RANGE_STEP, CANNON_RANGE_TIERS, CANNON_BASE_HP,
-    CANNON_HP_STEP, CANNON_DAMAGE_PERCENT, CANNON_PLACEMENT_MAX_RANGE, CANNON_VISIBILITY_RANGE,
+    CANNON_HP_STEP, CANNON_DAMAGE, CANNON_PLACEMENT_MAX_RANGE, CANNON_VISIBILITY_RANGE,
     gameLoop, confirmExitGame, autoFirePlayerShips, getPlanetRadarRange, getPlanetRadarContacts, updateRadarContacts, buildRadar,
 } = context.__test;
 
@@ -1417,8 +1417,128 @@ check('a deposit never goes negative and stops producing once depleted', () => {
     if (!dep.isDepleted()) problems.push('expected isDepleted() to be true once resources hit 0');
     if (ship.miningCargo !== 10) problems.push(`expected the ship's cargo to gain only the remaining 10 (not the full-hour rate), got ${ship.miningCargo}`);
     if (resourceDeposits.includes(dep)) problems.push('expected the depleted mine removed from the active map');
-    const harbor = island.getHarborWorldPosition();
-    if (ship.targetX !== harbor.x || ship.targetY !== harbor.y) problems.push('expected the final partial load sent home');
+    if (ship.targetX !== ship.x || ship.targetY !== ship.y) problems.push('expected the ship to stop at the depleted deposit');
+    if (ship.miningTarget !== null) problems.push('expected the dry deposit assignment cleared');
+    return problems;
+});
+
+check('a mining ship stays at a dry deposit until assigned another, then mines only that choice', () => {
+    const problems = [];
+    const country = new Country(0, 'MineChoice', '#fff', new Island(0, 0, 0), true);
+    gameState.countries = [country];
+    gameState.playerCountry = country;
+    const dry = new ResourceDeposit(500, 500);
+    dry.resources = 10;
+    const other = new ResourceDeposit(2000, 2000);
+    resourceDeposits.length = 0;
+    resourceDeposits.push(dry, other);
+    const ship = new Unit(dry.x, dry.y, 'miningship', 0);
+    country.units = [ship];
+    vm.runInContext('frameDeltaTime = 60;', context);
+    updateMiningAndResearch();
+    updateMiningAndResearch();
+    if (ship.targetX !== dry.x || ship.targetY !== dry.y || ship.miningTarget !== null)
+        problems.push('ship switched to another deposit after its first mine ran dry');
+    const beforeOther = other.resources;
+    orderUnitMove(ship, other.x, other.y, other);
+    if (ship.miningTarget.x !== other.x || ship.miningTarget.y !== other.y)
+        problems.push('manual deposit choice was not saved on the ship');
+    ship.x = other.x; ship.y = other.y;
+    updateMiningAndResearch();
+    if (other.resources >= beforeOther) problems.push('ship did not mine the chosen deposit');
+    vm.runInContext('frameDeltaTime = 1 / 60;', context);
+    return problems;
+});
+
+check('manual move overrides mining immediately and a partial hold unloads at the harbor', () => {
+    const problems = [];
+    const country = new Country(0, 'MinerEscape', '#fff', new Island(0, 0, 0), true);
+    gameState.countries = [country];
+    gameState.playerCountry = country;
+    const deposit = new ResourceDeposit(500, 500);
+    resourceDeposits.length = 0;
+    resourceDeposits.push(deposit);
+    const ship = new Unit(deposit.x, deposit.y, 'miningship', 0);
+    country.units = [ship];
+    vm.runInContext('frameDeltaTime = 60;', context);
+    updateMiningAndResearch();
+    const cargo = ship.miningCargo;
+    orderUnitMove(ship, 3000, 3000);
+    updateMiningAndResearch();
+    if (ship.targetX !== 3000 || ship.targetY !== 3000 || ship.miningTarget !== null)
+        problems.push('automatic mining overrode the escape move');
+    if (ship.miningCargo !== cargo) problems.push('ship kept mining after a manual move order');
+    const harbor = country.island.getHarborWorldPosition();
+    orderUnitMove(ship, harbor.x, harbor.y);
+    ship.x = harbor.x; ship.y = harbor.y;
+    const beforeGold = country.resources;
+    updateMiningAndResearch();
+    if (ship.miningCargo !== 0 || country.resources !== beforeGold + cargo)
+        problems.push('partial cargo was not delivered after a manual harbor move');
+    vm.runInContext('frameDeltaTime = 1 / 60;', context);
+    return problems;
+});
+
+check('map clicks let a selected mining ship flee or choose a specific deposit', () => {
+    const problems = [];
+    const oldCanvas = { width: canvas.width, height: canvas.height };
+    const oldCamera = { x: camera.x, y: camera.y, zoom: camera.zoom };
+    const player = new Country(0, 'MiningOrders', '#fff', new Island(0, 0, 0), true);
+    gameState.countries = [player];
+    gameState.playerCountry = player;
+    gameState.gameStarted = true;
+    gameState.paused = false;
+    canvas.width = 1200; canvas.height = 800;
+    camera.x = 0; camera.y = 0; camera.zoom = 1;
+    const first = new ResourceDeposit(-300, 0);
+    const chosen = new ResourceDeposit(300, 0);
+    resourceDeposits.length = 0;
+    resourceDeposits.push(first, chosen);
+    const ship = new Unit(0, 0, 'miningship', player.id);
+    player.units = [ship];
+    updateMiningAndResearch();
+    const clickWorld = (x, y) => canvas.dispatchEvent(new window.MouseEvent('click', {
+        bubbles: true, clientX: x + canvas.width / 2, clientY: y + canvas.height / 2
+    }));
+    selectUnit(ship);
+    clickWorld(150, 120);
+    updateMiningAndResearch();
+    if (ship.miningTarget !== null || ship.targetX !== 120 || ship.targetY !== 90)
+        problems.push('open-space click did not hold the manual move order');
+    selectUnit(ship);
+    clickWorld(chosen.x, chosen.y);
+    if (!ship.miningTarget || ship.miningTarget.x !== chosen.x || ship.miningTarget.y !== chosen.y)
+        problems.push('clicking a deposit did not select that exact mine');
+    canvas.width = oldCanvas.width; canvas.height = oldCanvas.height;
+    camera.x = oldCamera.x; camera.y = oldCamera.y; camera.zoom = oldCamera.zoom;
+    return problems;
+});
+
+check('save and load preserve a mining ship mining choice or manual escape destination', () => {
+    const problems = [];
+    const player = new Country(0, 'SavedMiner', '#fff', new Island(0, 0, 0), true);
+    gameState.countries = [player];
+    gameState.playerCountry = player;
+    const deposit = new ResourceDeposit(500, 500);
+    resourceDeposits.length = 0;
+    resourceDeposits.push(deposit);
+    const assigned = new Unit(0, 0, 'miningship', 0);
+    const fleeing = new Unit(0, 0, 'miningship', 0);
+    orderUnitMove(assigned, deposit.x, deposit.y, deposit);
+    orderUnitMove(fleeing, 3000, 3000);
+    player.units = [assigned, fleeing];
+    const saved = buildSaveData();
+    player.units = [];
+    applySaveData(saved);
+    const [loadedAssigned, loadedFleeing] = gameState.countries[0].units;
+    if (!loadedAssigned.miningTarget || loadedAssigned.miningTarget.x !== deposit.x || loadedAssigned.miningAutoAssign)
+        problems.push('chosen deposit was lost on load');
+    if (loadedFleeing.miningTarget !== null || loadedFleeing.miningAutoAssign ||
+        loadedFleeing.targetX !== 3000 || loadedFleeing.targetY !== 3000)
+        problems.push('manual escape order was lost on load');
+    updateMiningAndResearch();
+    if (loadedFleeing.targetX !== 3000 || loadedFleeing.targetY !== 3000)
+        problems.push('mining automation replaced the restored manual order');
     return problems;
 });
 
@@ -1480,6 +1600,7 @@ check('a full mining ship far from its harbor heads toward it instead of deliver
     const country = new Country(0, 'FarFromHarborTest', '#ff0000', island, true);
     gameState.countries = [country];
     resourceDeposits.length = 0;
+    resourceDeposits.push(new ResourceDeposit(5000, 0));
     const harborPos = island.getHarborWorldPosition();
     const ship = new Unit(harborPos.x + 5000, harborPos.y, 'miningship', 0); // full, but far away
     ship.miningCargo = MINING_SHIP_MAX_CARGO;
@@ -3927,7 +4048,7 @@ check('a Defense Cannon starts at CANNON_BASE_RANGE/CANNON_BASE_HP and both scal
     return problems;
 });
 
-check('Unit.getAttackPower() returns 0 for a cannon - its real damage is percentage-based (see Country.cannonAttack())', () => {
+check('Unit.getAttackPower() returns 0 for a cannon so automatic fire cannot be duplicated manually', () => {
     const cannon = new Unit(0, 0, 'cannon', 0);
     return cannon.getAttackPower() === 0 ? [] : [`expected 0, got ${cannon.getAttackPower()}`];
 });
@@ -4019,7 +4140,7 @@ check('Country.buildCannon() refuses without a standing War Factory, same gate t
     return country.buildCannon() ? ['expected buildCannon() to refuse without a standing War Factory'] : [];
 });
 
-check("Country.cannonAttack() deals CANNON_DAMAGE_PERCENT of the target's CURRENT hp, only to the nearest in-range vessel, leaving ground/aircraft/same-team/out-of-range units alone", () => {
+check("Country.cannonAttack() deals 100 HP to the nearest in-range vessel, leaving ground/aircraft/same-team/out-of-range units alone", () => {
     const problems = [];
     const home = new Country(0, 'CannonDefender', '#ff0000', new Island(0, 0, 0), true);
     const enemy = new Country(1, 'CannonAttacker', '#00ff00', new Island(9999999, 9999999, 1), false);
@@ -4040,8 +4161,8 @@ check("Country.cannonAttack() deals CANNON_DAMAGE_PERCENT of the target's CURREN
     const hpBefore = nearVessel.hp;
     home.cannonAttack();
 
-    if (nearVessel.hp !== hpBefore - hpBefore * CANNON_DAMAGE_PERCENT) {
-        problems.push(`expected the nearest vessel to lose ${CANNON_DAMAGE_PERCENT * 100}% of its own current hp, got ${hpBefore} -> ${nearVessel.hp}`);
+    if (nearVessel.hp !== hpBefore - CANNON_DAMAGE) {
+        problems.push(`expected the nearest vessel to lose ${CANNON_DAMAGE} HP, got ${hpBefore} -> ${nearVessel.hp}`);
     }
     if (farVessel.hp !== farVessel.maxHp) problems.push('expected the further (but also in-range) vessel untouched - only the nearest target fires');
     if (outOfRangeVessel.hp !== outOfRangeVessel.maxHp) problems.push('expected the out-of-range vessel untouched');
