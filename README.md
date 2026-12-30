@@ -17,8 +17,9 @@ file.
   **Map Select** below), on a galaxy of 27 planets total: 20 ordinary nations
   (the 12 named ones plus 8 unnamed outposts) and 7 alien planets (4 Cyborg,
   2 Zoonester, 1 Roufestreal mine-layer base) — special, non-selectable
-  hostile factions with their own bespoke AI (not the regular economy/build
-  system below). Every other nation is AI-controlled.
+  hostile factions with their own combat AI. Their planets now use the same
+  mining, research, and defense economy as other AI nations. Every other
+  nation is AI-controlled.
 - **Campaign Mode** — a scripted series of stages against a specific rival,
   with pre-placed garrisons and stage objectives.
 - **Hot-seat multiplayer** — 2 to 12 human players sharing one device,
@@ -51,8 +52,8 @@ file.
   just because the map happened to place it nearby. (Campaign Mode keeps
   its own older, flat values — its layout is deliberately compact.)
 - **Resource deposits ("mines")** — neutral map objects, 5,000 resources
-  each, one guaranteed near every home planet plus more scattered across the
-  galaxy. A **Mining Ship** (100 HP, no weapons or defense) parked within range of
+  each, one guaranteed near every home planet plus 20 more spread randomly
+  across the galaxy. A **Mining Ship** (100 HP, no weapons or defense) parked within range of
   one drains it at 600/hour (900/hour with Improved Extraction, 1,200/hour
   with Deep Mining on top). AI nations use this system too, not just the
   player — their own research now prioritizes Mining Operations first

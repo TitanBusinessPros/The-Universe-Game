@@ -416,6 +416,8 @@ check('AI nations fight each other, not just the player (behavioral)', () => {
     const countryC = new Country(2, 'AI-Two', '#0000ff', islandC, false);
     gameState.countries = [countryA, countryB, countryC];
     gameState.playerCountry = countryA;
+    countryB.attackTargetIds = [countryC.id];
+    countryC.attackTargetIds = [countryB.id];
 
     // Several units per side over many turns, not one lone unit over a few -
     // combat has a per-shot hit-chance roll, so a 1-unit/10-turn version of
@@ -425,7 +427,7 @@ check('AI nations fight each other, not just the player (behavioral)', () => {
     const cUnits = [];
     for (let i = 0; i < 4; i++) {
         const bu = new Unit(650 + i * 10, i * 10, 'stormbreaker', 1);
-        const cu = new Unit(320 + i * 10, 460 + i * 10, 'stormbreaker', 2);
+        const cu = new Unit(700 + i * 10, 40 + i * 10, 'stormbreaker', 2);
         countryB.units.push(bu);
         countryC.units.push(cu);
         bUnits.push(bu);
@@ -1593,7 +1595,7 @@ check('spawnResourceDeposits() gives every country a deposit near home', () => {
     return problems;
 });
 
-check('every deposit is a Bloodgold mine: 5000 starting gold, real art wired in, and exactly 12 extra scattered across the galaxy (2026-08-29)', () => {
+check('every deposit is a Bloodgold mine: 5000 starting gold, real art wired in, and exactly 20 extra scattered across the galaxy', () => {
     const problems = [];
     if (DEPOSIT_STARTING_RESOURCES !== 5000) {
         problems.push(`expected DEPOSIT_STARTING_RESOURCES to be 5000, got ${DEPOSIT_STARTING_RESOURCES}`);
@@ -1606,9 +1608,9 @@ check('every deposit is a Bloodgold mine: 5000 starting gold, real art wired in,
 
     spawnResourceDeposits();
 
-    const expectedTotal = gameState.countries.length + 12; // one per country + a fixed 12 extra
+    const expectedTotal = gameState.countries.length + 20; // one per country + 20 extra
     if (resourceDeposits.length !== expectedTotal) {
-        problems.push(`expected exactly ${expectedTotal} deposits (${gameState.countries.length} per-country + 12 extra), got ${resourceDeposits.length}`);
+        problems.push(`expected exactly ${expectedTotal} deposits (${gameState.countries.length} per-country + 20 extra), got ${resourceDeposits.length}`);
     }
     resourceDeposits.forEach((d, i) => {
         if (d.resources !== 5000 || d.maxResources !== 5000) {
@@ -1855,7 +1857,7 @@ check('a regular-nation AI eventually researches Mining Operations and builds a 
     const island = new Island(0, 0, 5); // id 5: not Cyborg(12-15)/Zoonester(16)/Roufestreal
     const country = new Country(5, 'TestNation', '#ff0000', island, false);
     gameState.countries = [country];
-    resourceDeposits.length = 0; // isolating research/build gating, not mining logistics
+    spawnResourceDeposits(); // miners are only built when a live deposit exists
 
     let builtMiningShip = false;
     for (let i = 0; i < 200 && !builtMiningShip; i++) {
@@ -1869,6 +1871,55 @@ check('a regular-nation AI eventually researches Mining Operations and builds a 
         problems.push('AI never researched Mining Operations after 200 turns with ample resources');
     }
     if (!builtMiningShip) problems.push('AI never built a Mining Ship after researching Mining Operations');
+    return problems;
+});
+
+check('planet based alien AI uses paid research, mining, planetary defenses and ship production', () => {
+    const problems = [];
+    const alien = new Country(12, 'Alien Economy', '#0ff', new Island(0, 0, 12), false);
+    gameState.countries = [alien];
+    spawnResourceDeposits();
+    alien.resources = 5000;
+    alien.runAiEconomy();
+    if (!alien.island.getResearchLab()) problems.push('alien did not build a Research Lab');
+    for (let i = 0; i < 50 && !alien.researchedTech.has('mining_ops'); i++) {
+        alien.runAiEconomy();
+        alien.updateResearch(1000);
+    }
+    alien.runAiEconomy();
+    if (!alien.researchedTech.has('mining_ops')) problems.push('alien did not finish Mining Operations');
+    if (!alien.units.some(u => u.type === 'miningship')) problems.push('alien did not build a Mining Ship');
+    const gun = alien.island.buildings.find(b => b.isDefenseGun);
+    gun.destroyed = true; gun.hp = 0;
+    const beforeGun = alien.resources;
+    if (!alien.rebuildPlanetCannon() || gun.destroyed || alien.resources !== beforeGun - 300)
+        problems.push('alien did not pay to rebuild its destroyed planet gun');
+    for (let i = 0; i < 50 && !alien.units.some(u => u.type === 'cannon'); i++) alien.runAiEconomy();
+    if (!alien.units.some(u => u.type === 'cannon')) problems.push('alien did not build a Defense Cannon');
+    const beforeShip = alien.resources;
+    if (!alien.buildAlienUnit('cyborgdreadnought', 250) || alien.resources !== beforeShip - 250)
+        problems.push('alien ship production did not cost gold');
+    alien.resources = 0;
+    if (alien.buildAlienUnit('cyborgdreadnought', 250)) problems.push('alien built a ship without gold');
+    return problems;
+});
+
+check('attack waves wait for three combat ships and leave mining ships at work', () => {
+    const problems = [];
+    const a = new Country(0, 'Wave A', '#fff', new Island(0, 0, 0), false);
+    const b = new Country(1, 'Wave B', '#fff', new Island(100000, 0, 1), false);
+    gameState.countries = [a, b];
+    gameState.campaignActive = false;
+    a.attackTargetIds = [b.id];
+    a.units = [new Unit(0, 0, 'stormbreaker', a.id), new Unit(0, 0, 'stormbreaker', a.id),
+        new Unit(0, 0, 'miningship', a.id)];
+    a.launchAttackWaves();
+    if (a.units.some(u => u.attackWaveTargetId != null)) problems.push('ships departed in a group smaller than three');
+    a.units.push(new Unit(0, 0, 'stormbreaker', a.id));
+    a.launchAttackWaves();
+    if (a.units.filter(u => u.attackWaveTargetId === b.id).length !== 3)
+        problems.push('three combat ships did not depart together');
+    if (a.units[2].attackWaveTargetId != null) problems.push('mining ship joined an attack wave');
     return problems;
 });
 
@@ -6272,7 +6323,7 @@ check('pickAssignedTarget() returns null when no target is assigned, or when the
     return problems;
 });
 
-check("a regular nation's units hunt toward their assigned rival, not a random nation, when nothing enemy is in sight", () => {
+check("a regular nation's attack wave heads toward its assigned rival", () => {
     const problems = [];
     // Far enough apart that none is within AI_HUNT_RADIUS of another, so the
     // fallback path under test (not the nearest-visible-enemy path) is the
@@ -6285,12 +6336,12 @@ check("a regular nation's units hunt toward their assigned rival, not a random n
     const c = new Country(2, 'C', '#fff', islandC, false);
     a.attackTargetIds = [1]; // A's ONLY assigned target is B - C must never be picked
     const ship = new Unit(0, 0, 'stormbreaker', 0);
-    a.units = [ship];
+    a.units = [ship, new Unit(0, 0, 'stormbreaker', 0), new Unit(0, 0, 'stormbreaker', 0)];
+    a.resources = 0;
     gameState.countries = [a, b, c];
     gameState.campaignActive = false;
     gameState.humanCountryIds = [];
 
-    vm.runInContext('AI_MOVEMENT_CHANCE = 1;', context); // deterministic movement roll
     for (let i = 0; i < 20; i++) {
         ship.targetX = 0; ship.targetY = 0; ship.hasAttacked = false;
         a.aiTurn();
@@ -6299,16 +6350,15 @@ check("a regular nation's units hunt toward their assigned rival, not a random n
         if (distToC < 5000) problems.push(`expected the ship to never head toward the unassigned nation C, got target (${ship.targetX.toFixed(0)}, ${ship.targetY.toFixed(0)})`);
         if (distToB > 5000) problems.push(`expected the ship to head toward its assigned rival B, got target (${ship.targetX.toFixed(0)}, ${ship.targetY.toFixed(0)})`);
     }
-    vm.runInContext('AI_MOVEMENT_CHANCE = DIFFICULTY_PRESETS.normal.movement;', context);
     return problems;
 });
 
-check('Country.aiTurn() source: the generic hunt-fallback, Cyborg, and Zoonester target-picking all use pickAssignedTarget() outside Campaign mode, and keep the old random pick in Campaign mode', () => {
+check('Country.launchAttackWaves() uses assigned targets outside Campaign mode and live enemy planets in Campaign mode', () => {
     const problems = [];
     const occurrences = script.split('pickAssignedTarget(this)').length - 1;
-    if (occurrences !== 3) problems.push(`expected pickAssignedTarget(this) to appear 3 times in aiTurn() (generic + Cyborg + Zoonester fallbacks), found ${occurrences}`);
-    const campaignGuardOccurrences = script.split('gameState.campaignActive').length - 1;
-    if (campaignGuardOccurrences < 3) problems.push(`expected at least 3 gameState.campaignActive checks guarding the old behavior, found ${campaignGuardOccurrences}`);
+    if (occurrences !== 1) problems.push(`expected one shared pickAssignedTarget(this) call, found ${occurrences}`);
+    if (!script.includes('const target = !gameState.campaignActive ? pickAssignedTarget(this)'))
+        problems.push('expected attack waves to choose assigned targets outside Campaign mode');
     return problems;
 });
 

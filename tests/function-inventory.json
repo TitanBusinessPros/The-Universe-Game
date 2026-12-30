@@ -217,6 +217,7 @@
     ],
     "Country": [
       "aiTurn",
+      "buildAlienUnit",
       "buildCannon",
       "buildRadar",
       "buildResearchLab",
@@ -226,8 +227,11 @@
       "collectResources",
       "countUnits",
       "defenseGunAttack",
+      "launchAttackWaves",
+      "rebuildPlanetCannon",
       "repairBuildings",
       "resetAttacks",
+      "runAiEconomy",
       "startResearch",
       "updateResearch"
     ]

@@ -1746,7 +1746,7 @@
         // Extra deposits scattered across the galaxy, on top of the one every country
         // already gets near its own homeworld - a fixed count, not tied to however many
         // countries happen to exist in a given match.
-        const EXTRA_DEPOSIT_COUNT = 12;
+        const EXTRA_DEPOSIT_COUNT = 20;
 
         // Galaxy Core (2026-09-03, per direct request) - a single, permanent, unowned
         // map landmark built from Galaxy-1.png, 10x a standard planet's radius. Heals
@@ -2183,6 +2183,7 @@
         // by owning country (see Unit.draw()/Country.cannonAttack()).
         // ===================================================================
         const CANNON_COST = 500;
+        const PLANET_CANNON_REBUILD_COST = 300;
         const CANNON_BASE_RANGE = 500;
         const CANNON_RANGE_STEP = 500;
         const CANNON_RANGE_TIERS = 4; // 500 -> 1000 -> 1500 -> 2000 -> 2500 (max)
@@ -2327,12 +2328,7 @@
         let AI_SPECIAL_AGGRESSION_MULT = DIFFICULTY_PRESETS.normal.specialMult;
         const AI_HUNT_RADIUS = 2500;      // how far a unit can "see" an enemy to chase it
         const AI_HUNT_PLAYER_BIAS = 0.7;  // chance to head for the player instead of a random rival when nothing is in sight
-        // Tech tree / mining economy (2026-08-25) - regular nations only (not the Cyborg/
-        // Zoonester/Roufestreal special factions, which never used the resources economy to
-        // begin with and return out of aiTurn() before reaching this). Same system a human
-        // plays with: research, then build, then station at a deposit - just gated by chance
-        // per turn instead of happening the instant it's affordable, so AI nations don't all
-        // research/build in lockstep on turn 1.
+        // Planet based AI factions share the same paid research and mining economy.
         const AI_RESEARCH_CHANCE = 0.3;
         const AI_MINING_SHIP_CHANCE = 0.25;
 
@@ -5135,6 +5131,16 @@
                 return true;
             }
 
+            rebuildPlanetCannon() {
+                const gun = this.island.buildings.find(b => b.isDefenseGun);
+                if (!gun || !gun.destroyed || this.resources < PLANET_CANNON_REBUILD_COST ||
+                    !this.island.buildings.some(b => !b.destroyed)) return false;
+                this.resources -= PLANET_CANNON_REBUILD_COST;
+                gun.hp = gun.maxHp;
+                gun.destroyed = false;
+                return true;
+            }
+
             buildRadar() {
                 if (this.island.getRadar() || this.resources < PLANET_RADAR_COST) return false;
                 this.resources -= PLANET_RADAR_COST;
@@ -5223,6 +5229,73 @@
                 const y = this.island.y + Math.sin(angle) * dist;
                 this.units.push(new Unit(x, y, 'cannon', this.id));
                 return true;
+            }
+
+            buildAlienUnit(type, cost) {
+                if (!this.island.buildings.some(b => !b.destroyed) || this.resources < cost) return false;
+                this.resources -= cost;
+                const angle = Math.random() * Math.PI * 2;
+                const distance = this.island.size + 50;
+                this.units.push(new Unit(this.island.x + Math.cos(angle) * distance,
+                    this.island.y + Math.sin(angle) * distance, type, this.id));
+                return true;
+            }
+
+            runAiEconomy() {
+                if (!this.island.buildings.some(b => !b.destroyed)) return;
+                if (!this.island.getResearchLab() && this.resources >= RESEARCH_LAB_COST) this.buildResearchLab();
+                if (!this.activeResearch && Math.random() < AI_RESEARCH_CHANCE) {
+                    const available = Object.keys(TECH_TREE).filter(id =>
+                        !this.researchedTech.has(id) &&
+                        (!TECH_TREE[id].prereq || this.researchedTech.has(TECH_TREE[id].prereq)) &&
+                        (!TECH_TREE[id].requiresRadar || this.island.getRadar()) &&
+                        this.resources >= TECH_TREE[id].cost);
+                    if (available.length) {
+                        const pick = available.includes('mining_ops') ? 'mining_ops' :
+                            available[Math.floor(Math.random() * available.length)];
+                        this.startResearch(pick);
+                    }
+                }
+                const miners = this.units.filter(u => u.type === 'miningship' && u.hp > 0).length;
+                if (resourceDeposits.length && miners < 2 && this.canBuildUnit('miningship') &&
+                    this.resources >= 80 && (miners === 0 || Math.random() < AI_MINING_SHIP_CHANCE)) {
+                    this.buildUnit('miningship');
+                }
+                const gun = this.island.buildings.find(b => b.isDefenseGun);
+                if (gun && gun.destroyed) this.rebuildPlanetCannon();
+                const cannons = this.units.filter(u => u.type === 'cannon' && u.hp > 0).length;
+                if (cannons < 3 && this.canBuildUnit('cannon') && this.resources >= CANNON_COST &&
+                    Math.random() < 0.3 * Math.min(AI_BUILD_CHANCE, 1)) this.buildCannon();
+            }
+
+            launchAttackWaves() {
+                const ships = this.units.filter(u => u.hp > 0 && !u.isGroundUnit() &&
+                    u.type !== 'miningship' && u.type !== 'cannon' && u.type !== 'cargohauler' &&
+                    (u.getAttackPower() > 0 || u.type === 'zoonparasite' || u.type === 'roufestreal'));
+                ships.forEach(u => {
+                    const target = gameState.countries.find(c => c.id === u.attackWaveTargetId);
+                    if (target && target.team !== this.team && target.island.buildings.some(b => !b.destroyed)) return;
+                    u.attackWaveTargetId = null;
+                });
+                const waiting = ships.filter(u => u.attackWaveTargetId == null);
+                while (waiting.length >= 3) {
+                    const target = !gameState.campaignActive ? pickAssignedTarget(this) :
+                        gameState.countries.filter(c => c.team !== this.team &&
+                            c.island.buildings.some(b => !b.destroyed))
+                            .sort((a, b) => Math.hypot(a.island.x - this.island.x, a.island.y - this.island.y) -
+                                Math.hypot(b.island.x - this.island.x, b.island.y - this.island.y))[0];
+                    if (!target || target.team === this.team) break;
+                    const size = Math.min(waiting.length, 3 + Math.floor(Math.random() * 13));
+                    waiting.splice(0, size).forEach(u => { u.attackWaveTargetId = target.id; });
+                }
+                ships.forEach(u => {
+                    if (u.attackWaveTargetId == null) return;
+                    const target = gameState.countries.find(c => c.id === u.attackWaveTargetId);
+                    if (!target) return;
+                    const approach = u.canAttackBuildings()
+                        ? buildingApproachPosition(target.island) : huntApproachPosition(target.island);
+                    u.moveTo(approach.x, approach.y);
+                });
             }
 
             // Defense Cannon auto-fire (2026-09-12, per direct request: "its
@@ -5545,40 +5618,20 @@
                     return;
                 }
 
+                // Planet based factions all use the same paid mining, research and defenses.
+                this.runAiEconomy();
+
                 // Zoonester AI - produces 1 parasite every 7 turns, highly aggressive
                 if (this.isZoonester) {
                     this.zoonesterTurnCounter++;
                     
                     const activeBuildings = this.island.buildings.filter(b => !b.destroyed);
                     
-                    // Produce 1 Zoon Parasite every 7 turns
+                    // Produce 1 Zoon Parasite every 7 turns, paid from this planet's gold.
                     if (this.zoonesterTurnCounter >= 7 && activeBuildings.length > 0) {
-                        this.zoonesterTurnCounter = 0;
-                        
-                        const spawnDistance = this.island.size + 50;
-                        const angle = Math.random() * Math.PI * 2;
-                        const spawnX = this.island.x + Math.cos(angle) * spawnDistance;
-                        const spawnY = this.island.y + Math.sin(angle) * spawnDistance;
-                        
-                        const unit = new Unit(spawnX, spawnY, 'zoonparasite', this.id);
-                        this.units.push(unit);
+                        if (this.buildAlienUnit('zoonparasite', 120)) this.zoonesterTurnCounter = 0;
                     }
-                    
-                    // Highly aggressive movement (3x more likely than average)
-                    this.units.forEach(unit => {
-                        if (Math.random() < Math.min(1, 0.9 * AI_SPECIAL_AGGRESSION_MULT)) { // highly aggressive baseline, scaled by difficulty
-                            // Per direct request: outside Campaign mode, aim at this alien
-                            // nation's assigned victim(s) (see assignAttackTargets()) instead of
-                            // a fresh uniformly-random nation every roll.
-                            const targetCountry = gameState.campaignActive
-                                ? gameState.countries[Math.floor(Math.random() * gameState.countries.length)]
-                                : pickAssignedTarget(this);
-                            if (targetCountry && targetCountry.id !== this.id) {
-                                const approach = huntApproachPosition(targetCountry.island);
-                                unit.moveTo(approach.x, approach.y);
-                            }
-                        }
-                    });
+                    this.launchAttackWaves();
                     
                     // Freeze units within range (highly aggressive - 3x more likely)
                     this.units.forEach(parasite => {
@@ -5626,14 +5679,9 @@
                     const activeBuildings = this.island.buildings.filter(b => !b.destroyed);
                     
                     if (this.roufestrealTurnCounter >= 3 && activeBuildings.length > 0) {
-                        this.roufestrealTurnCounter = 0;
-                        const spawnDistance = this.island.size + 50;
-                        const angle = Math.random() * Math.PI * 2;
-                        const spawnX = this.island.x + Math.cos(angle) * spawnDistance;
-                        const spawnY = this.island.y + Math.sin(angle) * spawnDistance;
-                        const unit = new Unit(spawnX, spawnY, 'roufestreal', this.id);
-                        this.units.push(unit);
+                        if (this.buildAlienUnit('roufestreal', 180)) this.roufestrealTurnCounter = 0;
                     }
+                    this.launchAttackWaves();
                     
                     this.units.forEach(unit => {
                         if (unit.type === 'roufestreal') {
@@ -5642,28 +5690,18 @@
                             // what was happening around it. Now picks whichever enemy planet (by
                             // team, same rule every other faction uses) is actually nearest, so it
                             // menaces the whole galaxy like Cyborg/Zoonester already do.
-                            let targetIsland = null, dist = Infinity, dx = 0, dy = 0;
+                            let targetIsland = null, dist = Infinity;
                             gameState.countries.forEach(country => {
                                 if (country.team === this.team) return;
                                 const ddx = country.island.x - unit.x;
                                 const ddy = country.island.y - unit.y;
                                 const d = Math.sqrt(ddx * ddx + ddy * ddy);
-                                if (d < dist) { dist = d; targetIsland = country.island; dx = ddx; dy = ddy; }
+                                if (d < dist) { dist = d; targetIsland = country.island; }
                             });
 
                             if (targetIsland) {
-                                if (dist < 800) {
-                                    const angle = Math.atan2(dy, dx) + Math.PI / 4;
-                                    const targetX = targetIsland.x + Math.cos(angle) * 600;
-                                    const targetY = targetIsland.y + Math.sin(angle) * 600;
-                                    unit.moveTo(targetX, targetY);
-                                } else {
-                                    const approach = huntApproachPosition(targetIsland);
-                                    unit.moveTo(approach.x, approach.y);
-                                }
-
                                 unit.turnsSinceLastMine++;
-                                if (unit.turnsSinceLastMine >= 3 && dist < 1000) {
+                                if (unit.attackWaveTargetId != null && unit.turnsSinceLastMine >= 3 && dist < 1000) {
                                     unit.turnsSinceLastMine = 0;
                                     const mineAngle = Math.random() * Math.PI * 2;
                                     const mineRange = Math.random() * 150;
@@ -5686,31 +5724,9 @@
                     const activeBuildings = this.island.buildings.filter(b => !b.destroyed);
                     
                     if (this.cyborgTurnCounter >= 5 && activeBuildings.length > 0) {
-                        this.cyborgTurnCounter = 0;
-                        
-                        const spawnDistance = this.island.size + 50;
-                        const angle = Math.random() * Math.PI * 2;
-                        const spawnX = this.island.x + Math.cos(angle) * spawnDistance;
-                        const spawnY = this.island.y + Math.sin(angle) * spawnDistance;
-                        
-                        const unit = new Unit(spawnX, spawnY, 'cyborgdreadnought', this.id);
-                        this.units.push(unit);
+                        if (this.buildAlienUnit('cyborgdreadnought', 250)) this.cyborgTurnCounter = 0;
                     }
-                    
-                    this.units.forEach(unit => {
-                        if (Math.random() < Math.min(1, 0.5 * AI_SPECIAL_AGGRESSION_MULT)) {
-                            // Per direct request: outside Campaign mode, aim at this alien
-                            // nation's assigned victim(s) (see assignAttackTargets()) instead of
-                            // a fresh uniformly-random nation every roll.
-                            const targetCountry = gameState.campaignActive
-                                ? gameState.countries[Math.floor(Math.random() * gameState.countries.length)]
-                                : pickAssignedTarget(this);
-                            if (targetCountry && targetCountry.id !== this.id) {
-                                const approach = huntApproachPosition(targetCountry.island);
-                                unit.moveTo(approach.x, approach.y);
-                            }
-                        }
-                    });
+                    this.launchAttackWaves();
                     
                     this.units.forEach(attacker => {
                         if (!attacker.hasAttacked && Math.random() < Math.min(1, 0.6 * AI_SPECIAL_AGGRESSION_MULT)) {
@@ -5779,45 +5795,6 @@
                     return;
                 }
                 
-                // Tech tree / mining economy - same system a human plays with (see the
-                // AI_RESEARCH_CHANCE/AI_MINING_SHIP_CHANCE comment above). Picks randomly
-                // among whichever nodes are actually available (prereq met, affordable) so
-                // this doesn't need updating every time a new TECH_TREE node is added.
-                if (this.island.buildings.some(b => !b.destroyed) &&
-                    !this.island.getResearchLab() && this.resources >= RESEARCH_LAB_COST) this.buildResearchLab();
-                if (!this.activeResearch && Math.random() < AI_RESEARCH_CHANCE) {
-                    const available = Object.keys(TECH_TREE).filter(id =>
-                        !this.researchedTech.has(id) &&
-                        (!TECH_TREE[id].prereq || this.researchedTech.has(TECH_TREE[id].prereq)) &&
-                        (!TECH_TREE[id].requiresRadar || this.island.getRadar()) &&
-                        this.resources >= TECH_TREE[id].cost
-                    );
-                    if (available.length > 0) {
-                        // Direct report: "why aren't the planets and aliens
-                        // mining and using their mining ships" - a uniform
-                        // random pick among ~13 available nodes let a nation
-                        // go many, many research cycles (each 60-120 real
-                        // seconds, one at a time) without ever landing on the
-                        // one node that unlocks their entire mining economy in
-                        // the first place. Prioritized here, once, ahead of
-                        // the still-uniform-random pick among everything
-                        // else - not a separate roll/chance, so this doesn't
-                        // change how OFTEN a nation starts new research, just
-                        // which one it starts first.
-                        const pick = available.includes('mining_ops') ? 'mining_ops' : available[Math.floor(Math.random() * available.length)];
-                        this.startResearch(pick);
-                    }
-                }
-                if (this.canBuildUnit('miningship') && this.resources >= 80 && Math.random() < AI_MINING_SHIP_CHANCE) {
-                    this.buildUnit('miningship');
-                }
-                // Deposit-seeking AND harbor-return movement for every mining ship (AI or
-                // player-owned alike) now lives in updateMiningAndResearch(), which runs
-                // every frame for every country - a second, turn-based copy of that same
-                // "send it to the nearest live deposit" order here would fight the
-                // harbor-return trip once cargo fills up (this block doesn't know a ship
-                // is deliberately away from any deposit heading to unload).
-
                 // Direct report (2026-09-08): "I best have me some enemies by turn 7" -
                 // with travel speed staying untouched (explicitly off-limits per direct
                 // instruction - see STANDARD_GAME_SPEED_SCALE's removal the same day),
@@ -5888,22 +5865,6 @@
                     }
                 }
 
-                // Defense Cannon (2026-09-12, per direct request) - its own
-                // separate, modest-odds roll rather than joining `types`
-                // above: buildUnit() has no cost entry for 'cannon' and would
-                // silently no-op, since placing one needs buildCannon()'s own
-                // random-point logic instead of the generic fixed-offset
-                // spawn every other type uses. Scaled by the same AI_BUILD_
-                // CHANCE difficulty dial the main roll above uses (clamped to
-                // 1 - Hard's build chance is already >1, and a cannon is a
-                // one-time investment, not a per-attempt fleet unit that
-                // should roll multiple times a turn like that dial normally
-                // implies) - 15% is a judgment call, not something tuned
-                // against live simulation like the weights above.
-                if (this.canBuildUnit('cannon') && this.resources >= CANNON_COST && Math.random() < 0.15 * Math.min(AI_BUILD_CHANCE, 1)) {
-                    this.buildCannon();
-                }
-
                 const harbor = this.island.getHarbor();
                 if (harbor) {
                     const harborPos = this.island.getHarborWorldPosition();
@@ -5927,72 +5888,7 @@
                     });
                 }
 
-                const movementAttempts = AI_MOVEMENT_CHANCE > 1.0 ? Math.ceil(AI_MOVEMENT_CHANCE) : 1;
-                for (let i = 0; i < movementAttempts; i++) {
-                    this.units.forEach(unit => {
-                        if (unit.isGroundUnit() && unit.isInHarbor) return;
-                        if (unit.hasAttacked) return;
-                        // Mining ships already got their own move-to-nearest-live-deposit order
-                        // above - don't let the generic hunt logic immediately override it and
-                        // send an unarmed mining ship off chasing enemies instead of mining.
-                        if (unit.type === 'miningship') return;
-
-                        if (Math.random() < (AI_MOVEMENT_CHANCE % 1 || 1)) {
-                            // Hunt: chase the nearest visible enemy unit first.
-                            let nearestEnemyUnit = null;
-                            let nearestDist = Infinity;
-
-                            gameState.countries.forEach(country => {
-                                if (country.team === this.team) return;
-                                country.units.forEach(target => {
-                                    if (target.isGroundUnit() && target.isInHarbor) return;
-                                    const dx = target.x - unit.x;
-                                    const dy = target.y - unit.y;
-                                    const dist = Math.sqrt(dx * dx + dy * dy);
-                                    if (dist < AI_HUNT_RADIUS && dist < nearestDist) {
-                                        nearestDist = dist;
-                                        nearestEnemyUnit = target;
-                                    }
-                                });
-                            });
-
-                            if (nearestEnemyUnit) {
-                                unit.moveTo(nearestEnemyUnit.x, nearestEnemyUnit.y);
-                            } else {
-                                // Nothing in sight. Campaign mode keeps the old behavior (push
-                                // toward a human player's planet most of the time, otherwise a
-                                // random rival - its small, hand-placed rosters don't fit the
-                                // assigned-pairing model below). Everywhere else, per direct
-                                // request, head for this nation's assigned rival/alien
-                                // attacker(s) instead of a fresh random pick every roll - see
-                                // assignAttackTargets()/reassignEliminatedAttackTargets().
-                                let targetCountry;
-                                if (gameState.campaignActive) {
-                                    const survivingHumanRivals = (gameState.humanCountryIds || [])
-                                        .map(id => gameState.countries.find(c => c.id === id))
-                                        .filter(c => c && c.id !== this.id && c.island.buildings.some(b => !b.destroyed));
-                                    const huntHuman = survivingHumanRivals.length > 0 &&
-                                        Math.random() < AI_HUNT_PLAYER_BIAS;
-                                    targetCountry = huntHuman
-                                        ? survivingHumanRivals[Math.floor(Math.random() * survivingHumanRivals.length)]
-                                        : gameState.countries[Math.floor(Math.random() * gameState.countries.length)];
-                                } else {
-                                    targetCountry = pickAssignedTarget(this);
-                                }
-
-                                if (targetCountry && targetCountry.id !== this.id) {
-                                    // Ships that can actually hit buildings aim at one deliberately;
-                                    // everything else (scouts, interceptors) just takes any spot on
-                                    // the ring since it's not going to be attacking a building anyway.
-                                    const approach = unit.canAttackBuildings()
-                                        ? buildingApproachPosition(targetCountry.island)
-                                        : huntApproachPosition(targetCountry.island);
-                                    unit.moveTo(approach.x, approach.y);
-                                }
-                            }
-                        }
-                    });
-                }
+                this.launchAttackWaves();
 
                 const attackAttempts = AI_ATTACK_CHANCE > 1.0 ? Math.ceil(AI_ATTACK_CHANCE) : 1;
                 for (let i = 0; i < attackAttempts; i++) {
@@ -6145,20 +6041,34 @@
             // stage), so a dynamic bounds keeps both modes' extra deposits actually
             // scattered across their own real roster instead of one fixed area.
             const bounds = getGalaxyBounds();
-            let placed = 0, attempts = 0;
-            while (placed < EXTRA_DEPOSIT_COUNT && attempts < EXTRA_DEPOSIT_COUNT * 30) {
-                attempts++;
-                const x = bounds.minX + Math.random() * (bounds.maxX - bounds.minX);
-                const y = bounds.minY + Math.random() * (bounds.maxY - bounds.minY);
-                const tooCloseToIsland = gameState.countries.some(c =>
-                    Math.hypot(x - c.island.x, y - c.island.y) < c.island.collisionSize + 300
-                );
-                const tooCloseToOtherDeposit = resourceDeposits.some(d => Math.hypot(x - d.x, y - d.y) < 400);
-                if (!tooCloseToIsland && !tooCloseToOtherDeposit) {
+            // One random deposit in each of 20 map cells spreads the extra gold
+            // across the whole galaxy instead of clustering it by chance.
+            const columns = 5, rows = 4;
+            const cellWidth = (bounds.maxX - bounds.minX) / columns;
+            const cellHeight = (bounds.maxY - bounds.minY) / rows;
+            const cells = Array.from({ length: EXTRA_DEPOSIT_COUNT }, (_, i) => i);
+            const validSpot = (x, y) =>
+                !gameState.countries.some(c => Math.hypot(x - c.island.x, y - c.island.y) < c.island.collisionSize + 300) &&
+                !resourceDeposits.some(d => Math.hypot(x - d.x, y - d.y) < 400);
+            cells.forEach(cell => {
+                const col = cell % columns, row = Math.floor(cell / columns);
+                for (let attempt = 0; attempt < 100; attempt++) {
+                    const x = bounds.minX + (col + Math.random()) * cellWidth;
+                    const y = bounds.minY + (row + Math.random()) * cellHeight;
+                    if (!validSpot(x, y)) continue;
                     resourceDeposits.push(new ResourceDeposit(x, y, MINE_IMAGE_URL));
-                    placed++;
+                    return;
                 }
-            }
+                // A crowded cell can borrow open space elsewhere without reducing
+                // the requested total.
+                for (let attempt = 0; attempt < 1000; attempt++) {
+                    const x = bounds.minX + Math.random() * (bounds.maxX - bounds.minX);
+                    const y = bounds.minY + Math.random() * (bounds.maxY - bounds.minY);
+                    if (!validSpot(x, y)) continue;
+                    resourceDeposits.push(new ResourceDeposit(x, y, MINE_IMAGE_URL));
+                    return;
+                }
+            });
         }
 
         // Called once from initGame() - Standard Game only, per direct request (not
@@ -7940,6 +7850,7 @@
                         frozenBy: u.frozenBy,
                         turnsSinceLastMissile: u.turnsSinceLastMissile,
                         turnsSinceLastMine: u.turnsSinceLastMine,
+                        attackWaveTargetId: u.attackWaveTargetId,
                         miningCargo: u.miningCargo,
                         cargo: u.cargo.map(cu => ({
                             type: cu.type,
@@ -8092,6 +8003,7 @@
                     unit.frozenBy = savedUnit.frozenBy || null;
                     if (typeof savedUnit.turnsSinceLastMissile === 'number') unit.turnsSinceLastMissile = savedUnit.turnsSinceLastMissile;
                     if (typeof savedUnit.turnsSinceLastMine === 'number') unit.turnsSinceLastMine = savedUnit.turnsSinceLastMine;
+                    if (typeof savedUnit.attackWaveTargetId === 'number') unit.attackWaveTargetId = savedUnit.attackWaveTargetId;
                     if (typeof savedUnit.miningCargo === 'number') unit.miningCargo = savedUnit.miningCargo;
 
                     if (savedUnit.cargo) {
