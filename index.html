@@ -786,7 +786,7 @@
         }
         #gameContainer.paused #sweepRadarSweep { animation-play-state: paused; }
         @keyframes sweepRadarTurn { to { transform: rotate(360deg); } }
-        #sweepRadarDots { position: absolute; inset: 0; z-index: 3; }
+        #sweepRadarDots { position: absolute; inset: 0; z-index: 5; }
         .sweepRadarDot {
             position: absolute;
             width: 5px;
@@ -2029,7 +2029,7 @@
             gameState.countries.forEach(enemy => {
                 if (enemy.team === country.team) return;
                 enemy.units.forEach(unit => {
-                    if (unit.hp <= 0 || !unit.isVessel()) return;
+                    if (unit.hp <= 0 || (!unit.isVessel() && !unit.isAircraft())) return;
                     const centerDistance = Math.hypot(unit.x - country.island.x, unit.y - country.island.y);
                     const distanceToSurface = Math.max(0, centerDistance - country.island.collisionSize);
                     if (distanceToSurface <= range) {
@@ -2060,32 +2060,20 @@
             const report = lines.join('\n');
             panels.forEach(el => { if (el.textContent !== report) el.textContent = report; });
             if (incoming) {
-                incoming.hidden = !gameState.gameStarted;
+                incoming.hidden = !gameState.gameStarted || !range || contacts.length === 0;
                 if (!incoming.hidden) {
-                    const summary = !range
-                        ? radarExists ? 'PLANET RADAR DESTROYED · REBUILD FOR 250 GOLD' : 'PLANET RADAR OFFLINE · BUILD FOR 250 GOLD'
-                        : `PLANET RADAR ${tier} · ${range.toLocaleString()} RANGE`;
+                    const summary = `INCOMING SHIPS · ${contacts.length} DETECTED · RADAR ${tier}`;
                     const distances = contacts.slice(0, 4).map(contact =>
                         `${contact.enemy.name} ${contact.unit.type}: ${contact.distanceToPlanet.toLocaleString()} to planet`);
-                    const hudReport = [summary, ...(range ? (distances.length ? distances : ['No enemy ships in range']) : [])].join('\n');
+                    const hudReport = [summary, ...distances].join('\n');
                     if (incoming.textContent !== hudReport) incoming.textContent = hudReport;
                 }
             }
         }
 
-        // This compact display covers the whole galaxy. The existing Planet Radar
-        // still controls its own range-limited contacts, upgrades, and alerts.
+        // Both radar displays share the same live, upgradeable Planet Radar range.
         function getSweepRadarContacts() {
-            const player = gameState.playerCountry;
-            if (!player) return [];
-            const contacts = [];
-            gameState.countries.forEach(country => {
-                if (country.team === player.team) return;
-                country.units.forEach(unit => {
-                    if (unit.hp > 0 && unit.isVessel()) contacts.push({ country, unit });
-                });
-            });
-            return contacts;
+            return gameState.playerCountry ? getPlanetRadarContacts(gameState.playerCountry) : [];
         }
 
         let lastSweepRadarUpdate = -Infinity;
@@ -2096,19 +2084,23 @@
             lastSweepRadarUpdate = visualTime;
             const contacts = getSweepRadarContacts();
             document.getElementById('sweepRadarCount').textContent = contacts.length;
+            const range = getPlanetRadarRange(gameState.playerCountry);
+            const tier = gameState.playerCountry.researchedTech.has('planet_radar_3') ? 'III'
+                : (gameState.playerCountry.researchedTech.has('planet_radar_2') ? 'II' : 'I');
+            document.getElementById('sweepRadarCaption').textContent = range
+                ? `RADAR ${tier} · ${range.toLocaleString()} RANGE` : 'PLANET RADAR OFFLINE';
             const dots = document.getElementById('sweepRadarDots');
             const fragment = document.createDocumentFragment();
             const home = gameState.playerCountry.island;
-            const maxDistance = Math.max(1, ...contacts.map(({ unit }) => Math.hypot(unit.x - home.x, unit.y - home.y)));
-            contacts.forEach(({ country, unit }) => {
+            contacts.forEach(({ enemy, unit, centerDistance }) => {
                 const dx = unit.x - home.x, dy = unit.y - home.y;
-                const distance = Math.hypot(dx, dy);
-                const radius = distance ? Math.sqrt(distance / maxDistance) * 45 : 0;
+                const distanceToSurface = Math.max(0, centerDistance - home.collisionSize);
+                const radius = range ? Math.min(45, distanceToSurface / range * 45) : 0;
                 const dot = document.createElement('span');
                 dot.className = 'sweepRadarDot';
-                dot.style.left = `${50 + (distance ? dx / distance * radius : 0)}%`;
-                dot.style.top = `${50 + (distance ? dy / distance * radius : 0)}%`;
-                dot.title = `${country.name}: ${unit.type}`;
+                dot.style.left = `${50 + (centerDistance ? dx / centerDistance * radius : 0)}%`;
+                dot.style.top = `${50 + (centerDistance ? dy / centerDistance * radius : 0)}%`;
+                dot.title = `${enemy.name}: ${unit.type}`;
                 fragment.appendChild(dot);
             });
             dots.replaceChildren(fragment);

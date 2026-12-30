@@ -7812,7 +7812,7 @@ check('Planet Radar I is prominent in INFO and RESEARCH, and both tabs show cont
     return problems;
 });
 
-check('Mining Ship has 100 base HP and the compact radar plots every enemy vessel independently of Planet Radar', () => {
+check('Mining Ship has 100 base HP and the compact radar plots in-range enemy ships at every radar tier', () => {
     const problems = [];
     const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
     const friendly = new Unit(30, 0, 'stormbreaker', 0);
@@ -7829,19 +7829,34 @@ check('Mining Ship has 100 base HP and the compact radar plots every enemy vesse
     });
     const deadShip = new Unit(200, 0, 'stormbreaker', 1);
     deadShip.hp = 0;
-    enemies[0].units.push(deadShip, new Unit(200, 0, 'blazefalcon', 1));
+    enemies[0].units.push(deadShip, new Unit(0, 0, 'blazefalcon', 1));
+    enemies[0].units.push(new Unit(1251, 0, 'stormbreaker', 1), new Unit(2751, 0, 'stormbreaker', 1));
     gameState.countries = [player, ...enemies];
     const miner = new Unit(0, 0, 'miningship', 0);
     if (miner.getMaxHP() !== 100 || miner.hp !== 100) problems.push('Mining Ship base HP is not 100');
     if (player.island.getRadar()) problems.push('test started with a Planet Radar unexpectedly built');
-    const contacts = vm.runInContext('getSweepRadarContacts()', context);
-    if (contacts.length !== types.length) problems.push(`expected ${types.length} enemy ships, got ${contacts.length}`);
+    if (vm.runInContext('getSweepRadarContacts()', context).length !== 0) problems.push('unbuilt radar detected ships');
     vm.runInContext('updateSweepRadar(true)', context);
     const panel = document.getElementById('sweepRadar');
     const dots = document.getElementById('sweepRadarDots');
-    if (dots.children.length !== types.length || document.getElementById('sweepRadarCount').textContent !== String(types.length)) {
-        problems.push('radar dots or count did not include every living enemy ship');
+    if (dots.children.length !== 0) problems.push('unbuilt radar displayed dots');
+    player.buildRadar();
+    vm.runInContext('updateSweepRadar(true)', context);
+    const baseCount = types.length + 1; // eight factions plus the aircraft at the planet
+    if (dots.children.length !== baseCount || document.getElementById('sweepRadarCount').textContent !== String(baseCount)) {
+        problems.push('base radar missed an in-range enemy or showed an out-of-range one');
     }
+    const aircraftDot = [...dots.children].find(dot => dot.title.includes('blazefalcon'));
+    if (!aircraftDot || aircraftDot.style.left !== '50%' || aircraftDot.style.top !== '50%') problems.push('enemy aircraft at the planet did not show a red center dot');
+    player.researchedTech.add('planet_radar_2');
+    vm.runInContext('updateSweepRadar(true)', context);
+    if (dots.children.length !== baseCount + 1 || !document.getElementById('sweepRadarCaption').textContent.includes('2,500')) problems.push('Radar II did not extend compact detection to 2,500');
+    player.researchedTech.add('planet_radar_3');
+    vm.runInContext('updateSweepRadar(true)', context);
+    if (dots.children.length !== baseCount + 2 || !document.getElementById('sweepRadarCaption').textContent.includes('5,000')) problems.push('Radar III did not extend compact detection to 5,000');
+    player.island.getRadar().takeDamage(9999);
+    vm.runInContext('updateSweepRadar(true)', context);
+    if (dots.children.length !== 0) problems.push('destroyed radar still displayed contacts');
     panel.classList.remove('collapsed');
     document.getElementById('sweepRadarToggle').setAttribute('aria-expanded', 'true');
     vm.runInContext('toggleSweepRadar()', context);
@@ -7855,27 +7870,36 @@ check('Mining Ship has 100 base HP and the compact radar plots every enemy vesse
     return problems;
 });
 
-check('top center radar display counts down ship distance and reports when radar is destroyed', () => {
+check('top center radar appears only for in-range ships and counts down to the planet', () => {
     const problems = [];
     const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
     const enemy = new Country(1, 'Enemy', '#ff0000', new Island(10000, 0, 1), false);
-    const ship = new Unit(950, 0, 'deepglider', 1);
+    const ship = new Unit(1251, 0, 'deepglider', 1);
     enemy.units = [ship];
     gameState.countries = [player, enemy];
     gameState.playerCountry = player;
     gameState.gameStarted = true;
     const hud = document.getElementById('incomingRadar');
+    updateRadarContacts();
+    if (!hud.hidden) problems.push('top radar appeared before Planet Radar was built');
     player.buildRadar();
+    updateRadarContacts();
+    if (!hud.hidden) problems.push('top radar appeared for a ship just outside range');
+    ship.x = 950;
     updateRadarContacts();
     if (!hud || hud.hidden || !hud.textContent.includes('700 to planet')) problems.push('top radar did not show the incoming ship at 700 units');
     ship.x -= 100;
     updateRadarContacts();
     if (!hud.textContent.includes('600 to planet')) problems.push('top radar distance did not count down as the ship approached');
+    ship.x = 1251;
+    updateRadarContacts();
+    if (!hud.hidden) problems.push('top radar stayed visible after all ships left range');
+    enemy.units.push(new Unit(0, 0, 'blazefalcon', 1));
+    updateRadarContacts();
+    if (hud.hidden || !hud.textContent.includes('blazefalcon: 0 to planet')) problems.push('top radar missed an enemy aircraft at the planet');
     player.island.getRadar().takeDamage(9999);
     updateRadarContacts();
-    if (hud.hidden || !hud.textContent.includes('PLANET RADAR DESTROYED') || hud.textContent.includes('to planet')) {
-        problems.push('top radar did not show its destroyed state or still displayed ship contacts');
-    }
+    if (!hud.hidden) problems.push('top radar remained visible after its building was destroyed');
     return problems;
 });
 
@@ -7897,16 +7921,16 @@ check('Planet Radar costs 250 and detects enemy ships at 1,000/2,500/5,000 range
     enemy.units = [new Unit(950, 0, 'deepglider', 1), new Unit(2400, 0, 'stormbreaker', 1),
         new Unit(4900, 0, 'wavecrusher', 1), new Unit(100, 0, 'blazefalcon', 1)];
     let contacts = getPlanetRadarContacts(player);
-    if (contacts.length !== 1 || contacts[0].distanceToPlanet !== 700) problems.push('base radar contacts or distance to planet are wrong');
+    if (contacts.length !== 2 || contacts[0].distanceToPlanet !== 0 || contacts[1].distanceToPlanet !== 700) problems.push('base radar contacts or distance to planet are wrong');
     updateRadarContacts();
     if (!document.getElementById('radarContacts').textContent.includes('700 units to planet')) problems.push('radar panel does not show distance remaining');
     if (player.startResearch('planet_radar_3')) problems.push('level III started before level II');
     if (!player.startResearch('planet_radar_2') || player.resources !== 1150) problems.push('level II did not cost exactly 500 gold');
     player.updateResearch(90);
-    if (getPlanetRadarRange(player) !== 2500 || getPlanetRadarContacts(player).length !== 2) problems.push('level II did not extend detection to 2,500');
+    if (getPlanetRadarRange(player) !== 2500 || getPlanetRadarContacts(player).length !== 3) problems.push('level II did not extend detection to 2,500');
     if (!player.startResearch('planet_radar_3') || player.resources !== 150) problems.push('level III did not cost exactly 1,000 gold');
     player.updateResearch(120);
-    if (getPlanetRadarRange(player) !== 5000 || getPlanetRadarContacts(player).length !== 3) problems.push('level III did not extend detection to 5,000');
+    if (getPlanetRadarRange(player) !== 5000 || getPlanetRadarContacts(player).length !== 4) problems.push('level III did not extend detection to 5,000');
     const save = buildSaveData();
     const restored = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
     const restoredEnemy = new Country(1, 'Enemy', '#ff0000', new Island(10000, 0, 1), false);
