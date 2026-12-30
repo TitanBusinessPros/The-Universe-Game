@@ -64,7 +64,8 @@ file.
 - **Enemy ship radar** — a small, collapsible top-left display sweeps around
   and plots in-range enemy vessels and aircraft as red dots, including regular
   nations, aliens, and roaming factions. It shares the Planet Radar's
-  1,000/2,500/5,000 range upgrades. The top-center alert appears only while
+  1,000/2,500/5,000/10,000 range upgrades. Radar IV costs 2,000 gold after
+  Radar III. The top-center alert appears only while
   an enemy is detected; the INFO and RESEARCH contact panels remain available.
 - **Planet Defense Gun and buildings** — every planet building starts with
   1,000 HP. The Defense Gun fires a green laser with the regular laser sound

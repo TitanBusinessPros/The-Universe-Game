@@ -1942,6 +1942,14 @@
                 requiresRadar: true,
                 description: 'Upgrades a built Planet Radar from 2,500 to 5,000 range.'
             },
+            planet_radar_4: {
+                name: 'Planet Radar IV',
+                cost: 2000,
+                timeSeconds: 150,
+                prereq: 'planet_radar_3',
+                requiresRadar: true,
+                description: 'Upgrades a built Planet Radar from 5,000 to 10,000 range.'
+            },
             // Defense Cannon range/HP chain (2026-09-12, per direct request) -
             // a 4-node prereq chain, same shape as Mining Operations', taking
             // every cannon from its base 500 range/200 HP up to 2500/300 once
@@ -2013,10 +2021,11 @@
         const PRODUCTION_BUILDING_LABELS = { harbor: 'Harbor', marinebase: 'Marine Base', warfactory: 'War Factory' };
         const PLANET_RADAR_COST = 250;
         const RESEARCH_LAB_COST = 100;
-        const PLANET_RADAR_RANGES = [0, 1000, 2500, 5000];
+        const PLANET_RADAR_RANGES = [0, 1000, 2500, 5000, 10000];
 
         function getPlanetRadarRange(country) {
             if (!country || !country.island.getRadar()) return 0;
+            if (country.researchedTech.has('planet_radar_4')) return PLANET_RADAR_RANGES[4];
             if (country.researchedTech.has('planet_radar_3')) return PLANET_RADAR_RANGES[3];
             if (country.researchedTech.has('planet_radar_2')) return PLANET_RADAR_RANGES[2];
             return PLANET_RADAR_RANGES[1];
@@ -2050,7 +2059,8 @@
             const range = getPlanetRadarRange(country);
             const contacts = getPlanetRadarContacts(country);
             const radarExists = country.island.buildings.some(b => b.name === 'Planet Radar');
-            const tier = country.researchedTech.has('planet_radar_3') ? 'III'
+            const tier = country.researchedTech.has('planet_radar_4') ? 'IV'
+                : country.researchedTech.has('planet_radar_3') ? 'III'
                 : (country.researchedTech.has('planet_radar_2') ? 'II' : 'I');
             const lines = !range ? [radarExists ? 'Planet Radar I: destroyed. Rebuild for 250 gold.' : 'Planet Radar I: not built.']
                 : [`Planet Radar ${tier}: ${range.toLocaleString()} range`,
@@ -2085,7 +2095,8 @@
             const contacts = getSweepRadarContacts();
             document.getElementById('sweepRadarCount').textContent = contacts.length;
             const range = getPlanetRadarRange(gameState.playerCountry);
-            const tier = gameState.playerCountry.researchedTech.has('planet_radar_3') ? 'III'
+            const tier = gameState.playerCountry.researchedTech.has('planet_radar_4') ? 'IV'
+                : gameState.playerCountry.researchedTech.has('planet_radar_3') ? 'III'
                 : (gameState.playerCountry.researchedTech.has('planet_radar_2') ? 'II' : 'I');
             document.getElementById('sweepRadarCaption').textContent = range
                 ? `RADAR ${tier} · ${range.toLocaleString()} RANGE` : 'PLANET RADAR OFFLINE';
@@ -8907,7 +8918,7 @@
             }
             const lanes = [
                 ['Mining', [['mining_ops'], ['improved_extraction'], ['deep_mining'], []]],
-                ['Sensors', [['extended_sensors', 'deposit_scanner'], ['planet_radar_2'], ['planet_radar_3'], []]],
+                ['Sensors', [['extended_sensors', 'deposit_scanner'], ['planet_radar_2'], ['planet_radar_3'], ['planet_radar_4']]],
                 ['Fleet', [['vessel_plating', 'reinforced_hulls'], ['advanced_shipyards', 'warp_drive'], [], []]],
                 ['Air & support', [['aerial_superiority', 'expanded_cargo'], ['rapid_repair'], [], []]],
                 ['Defense', [['fortified_defenses', 'cannon_range_1'], ['cannon_range_2'], ['cannon_range_3'], ['cannon_range_4']]]
