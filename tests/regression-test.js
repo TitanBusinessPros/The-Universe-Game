@@ -7812,6 +7812,49 @@ check('Planet Radar I is prominent in INFO and RESEARCH, and both tabs show cont
     return problems;
 });
 
+check('Mining Ship has 100 base HP and the compact radar plots every enemy vessel independently of Planet Radar', () => {
+    const problems = [];
+    const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);
+    const friendly = new Unit(30, 0, 'stormbreaker', 0);
+    player.units = [friendly];
+    gameState.playerCountry = player;
+    gameState.gameStarted = true;
+    const types = ['stormbreaker', 'cyborgdreadnought', 'zoonparasite', 'roufestreal',
+        'vrekthul', 'zhanqorr', 'krallosith', 'felisgather'];
+    const enemies = types.map((type, i) => {
+        const id = i + 1;
+        const enemy = new Country(id, type, '#ff0000', { x: 0, y: 0, buildings: [] }, false);
+        enemy.units = [new Unit(100 + i * 100, 50, type, id)];
+        return enemy;
+    });
+    const deadShip = new Unit(200, 0, 'stormbreaker', 1);
+    deadShip.hp = 0;
+    enemies[0].units.push(deadShip, new Unit(200, 0, 'blazefalcon', 1));
+    gameState.countries = [player, ...enemies];
+    const miner = new Unit(0, 0, 'miningship', 0);
+    if (miner.getMaxHP() !== 100 || miner.hp !== 100) problems.push('Mining Ship base HP is not 100');
+    if (player.island.getRadar()) problems.push('test started with a Planet Radar unexpectedly built');
+    const contacts = vm.runInContext('getSweepRadarContacts()', context);
+    if (contacts.length !== types.length) problems.push(`expected ${types.length} enemy ships, got ${contacts.length}`);
+    vm.runInContext('updateSweepRadar(true)', context);
+    const panel = document.getElementById('sweepRadar');
+    const dots = document.getElementById('sweepRadarDots');
+    if (dots.children.length !== types.length || document.getElementById('sweepRadarCount').textContent !== String(types.length)) {
+        problems.push('radar dots or count did not include every living enemy ship');
+    }
+    panel.classList.remove('collapsed');
+    document.getElementById('sweepRadarToggle').setAttribute('aria-expanded', 'true');
+    vm.runInContext('toggleSweepRadar()', context);
+    if (!panel.classList.contains('collapsed') || document.getElementById('sweepRadarToggle').getAttribute('aria-expanded') !== 'false') {
+        problems.push('radar did not collapse');
+    }
+    vm.runInContext('toggleSweepRadar()', context);
+    if (panel.classList.contains('collapsed') || document.getElementById('sweepRadarToggle').getAttribute('aria-expanded') !== 'true') {
+        problems.push('radar did not expand');
+    }
+    return problems;
+});
+
 check('top center radar display counts down ship distance and reports when radar is destroyed', () => {
     const problems = [];
     const player = new Country(0, 'Player', '#00ff00', new Island(0, 0, 0), true);

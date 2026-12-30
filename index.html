@@ -728,6 +728,88 @@
             white-space: pre-line;
         }
         #incomingRadar[hidden] { display: none; }
+        #sweepRadar {
+            display: none;
+            position: fixed;
+            top: 12px;
+            left: 12px;
+            z-index: 501;
+            width: 164px;
+            padding: 6px;
+            border: 1px solid #42e6c2;
+            border-radius: 8px;
+            background: rgba(2, 20, 29, .94);
+            color: #d5fff4;
+            font: bold 11px 'Courier New', monospace;
+            box-sizing: border-box;
+        }
+        #sweepRadar.visible { display: block; }
+        #sweepRadarToggle {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            margin: 0;
+            padding: 4px;
+            border: 0;
+            background: transparent;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+        #sweepRadar.collapsed #sweepRadarBody { display: none; }
+        #sweepRadarFace {
+            position: relative;
+            width: 136px;
+            height: 136px;
+            margin: 5px auto;
+            overflow: hidden;
+            border: 1px solid #42e6c2;
+            border-radius: 50%;
+            background: repeating-radial-gradient(circle, transparent 0 21px, rgba(66,230,194,.23) 22px 23px), #031d20;
+        }
+        #sweepRadarFace::before, #sweepRadarFace::after {
+            content: '';
+            position: absolute;
+            z-index: 1;
+            background: rgba(66,230,194,.2);
+        }
+        #sweepRadarFace::before { left: 50%; top: 0; width: 1px; height: 100%; }
+        #sweepRadarFace::after { left: 0; top: 50%; width: 100%; height: 1px; }
+        #sweepRadarSweep {
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            border-radius: 50%;
+            background: conic-gradient(from 0deg, transparent 0deg 310deg, rgba(66,255,156,.05) 335deg, rgba(66,255,156,.55) 360deg);
+            animation: sweepRadarTurn 4s linear infinite;
+        }
+        #gameContainer.paused #sweepRadarSweep { animation-play-state: paused; }
+        @keyframes sweepRadarTurn { to { transform: rotate(360deg); } }
+        #sweepRadarDots { position: absolute; inset: 0; z-index: 3; }
+        .sweepRadarDot {
+            position: absolute;
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+            background: #ff3434;
+            box-shadow: 0 0 6px #ff3434;
+            transform: translate(-50%, -50%);
+        }
+        #sweepRadarOrigin {
+            position: absolute;
+            top: 50%; left: 50%;
+            z-index: 4;
+            width: 5px; height: 5px;
+            border-radius: 50%;
+            background: #42e6c2;
+            transform: translate(-50%, -50%);
+        }
+        #sweepRadarCaption { text-align: center; font-size: 9px; color: #9bcfc8; }
+        #sweepRadar:not(.collapsed) ~ #campaignObjectivesPanel { top: 222px; }
+        @media (max-width: 560px) {
+            #incomingRadar { left: auto; right: 12px; top: 42px; transform: none; max-width: calc(100vw - 192px); font-size: 10px; padding: 6px; }
+        }
         #legend {
             /* Direct report: "The drop down timer on mobile disappears off
                screen when i minimize it." This box used to be absolutely
@@ -1042,6 +1124,15 @@
         
         <canvas id="canvas"></canvas>
         <div id="incomingRadar" role="status" aria-live="off" hidden></div>
+        <section id="sweepRadar" aria-label="Enemy ship radar">
+            <button id="sweepRadarToggle" type="button" aria-expanded="true" onclick="toggleSweepRadar()">
+                <span>ENEMY RADAR <span id="sweepRadarCount">0</span></span><span id="sweepRadarArrow">−</span>
+            </button>
+            <div id="sweepRadarBody">
+                <div id="sweepRadarFace"><div id="sweepRadarSweep"></div><div id="sweepRadarDots"></div><div id="sweepRadarOrigin"></div></div>
+                <div id="sweepRadarCaption">ALL ENEMY SHIPS</div>
+            </div>
+        </section>
         
         <button id="uiToggle" onclick="toggleUI()">📊 MENU</button>
         
@@ -1351,6 +1442,7 @@
             document.getElementById('legend').classList.add('visible');
             document.getElementById('controls').classList.add('visible');
             document.getElementById('uiToggle').classList.add('visible');
+            document.getElementById('sweepRadar').classList.add('visible');
             // Direct request: warn before leaving/closing the tab while a
             // real match is in progress, on purpose or by accident - reset
             // here (the one shared entry point every mode reaches) so a
@@ -1362,6 +1454,7 @@
                 enableSoundAutomatically();
                 createSpaceElements();
                 updateUI();
+                updateSweepRadar(true);
                 gameLoop();
             });
         }
@@ -1978,6 +2071,55 @@
                     if (incoming.textContent !== hudReport) incoming.textContent = hudReport;
                 }
             }
+        }
+
+        // This compact display covers the whole galaxy. The existing Planet Radar
+        // still controls its own range-limited contacts, upgrades, and alerts.
+        function getSweepRadarContacts() {
+            const player = gameState.playerCountry;
+            if (!player) return [];
+            const contacts = [];
+            gameState.countries.forEach(country => {
+                if (country.team === player.team) return;
+                country.units.forEach(unit => {
+                    if (unit.hp > 0 && unit.isVessel()) contacts.push({ country, unit });
+                });
+            });
+            return contacts;
+        }
+
+        let lastSweepRadarUpdate = -Infinity;
+        function updateSweepRadar(force = false) {
+            const panel = document.getElementById('sweepRadar');
+            if (!panel || !gameState.playerCountry || !gameState.gameStarted) return;
+            if (!force && visualTime - lastSweepRadarUpdate < 250) return;
+            lastSweepRadarUpdate = visualTime;
+            const contacts = getSweepRadarContacts();
+            document.getElementById('sweepRadarCount').textContent = contacts.length;
+            const dots = document.getElementById('sweepRadarDots');
+            const fragment = document.createDocumentFragment();
+            const home = gameState.playerCountry.island;
+            const maxDistance = Math.max(1, ...contacts.map(({ unit }) => Math.hypot(unit.x - home.x, unit.y - home.y)));
+            contacts.forEach(({ country, unit }) => {
+                const dx = unit.x - home.x, dy = unit.y - home.y;
+                const distance = Math.hypot(dx, dy);
+                const radius = distance ? Math.sqrt(distance / maxDistance) * 45 : 0;
+                const dot = document.createElement('span');
+                dot.className = 'sweepRadarDot';
+                dot.style.left = `${50 + (distance ? dx / distance * radius : 0)}%`;
+                dot.style.top = `${50 + (distance ? dy / distance * radius : 0)}%`;
+                dot.title = `${country.name}: ${unit.type}`;
+                fragment.appendChild(dot);
+            });
+            dots.replaceChildren(fragment);
+        }
+
+        function toggleSweepRadar() {
+            const panel = document.getElementById('sweepRadar');
+            const collapsed = panel.classList.toggle('collapsed');
+            document.getElementById('sweepRadarToggle').setAttribute('aria-expanded', String(!collapsed));
+            document.getElementById('sweepRadarArrow').textContent = collapsed ? '+' : '−';
+            if (!collapsed) updateSweepRadar(true);
         }
 
         // Shared with Unit.canAttackBuildings() below (single source of truth - see
@@ -4154,7 +4296,7 @@
                     'groundpounders': 40, 'ironbeast': 100, 'boomcannon': 70,
                 'zoonparasite': 200,
                 'roufestreal': 100,
-                'miningship': 40, // deliberately fragile - "no defense" per the mining economy redesign
+                'miningship': 100, // mining ships have no weapons, but 100 HP
                 // Map 2's roaming raider packs (2026-09-12, per direct request) - 300 HP each, explicitly specified.
                 'vrekthul': 300, 'zhanqorr': 300, 'krallosith': 300,
                 // Map 3's roaming Felisgathers (2026-09-13, per direct request) - see FELISGATHER_HP.
@@ -7638,6 +7780,7 @@
         function showGameOver(victory, message) {
             gameState.paused = true;
             gameState.gameOver = true; // stop warning before leaving - there's nothing left to lose
+            document.getElementById('sweepRadar').classList.remove('visible');
             clearAutosave(); // don't offer "Continue" into a game that's already over
             if (victory) playEndgameSound(); // per direct request - only a real win, never a defeat
 
@@ -9255,6 +9398,7 @@
                 updateFogOfWar();
             }
             updateRadarContacts();
+            updateSweepRadar();
 
             drawRadarPulses();
             const now=visualTime;laserEffects=laserEffects.filter(l=>{const age=now-l.createdAt;if(age>l.duration)return false;const alpha=1-(age/l.duration);const base=l.color||DEFAULT_LASER_COLOR;const coreTarget=l.coreColor||'255,255,255';const c1=`rgba(${base},${alpha*0.3})`;const c2=`rgba(${blendToward(base,coreTarget,0.35)},${alpha*0.6})`;const c3=`rgba(${blendToward(base,coreTarget,0.65)},${alpha})`;ctx.strokeStyle=c1;ctx.lineWidth=12*camera.zoom;ctx.beginPath();ctx.moveTo(l.startX,l.startY);ctx.lineTo(l.endX,l.endY);ctx.stroke();ctx.strokeStyle=c2;ctx.lineWidth=6*camera.zoom;ctx.beginPath();ctx.moveTo(l.startX,l.startY);ctx.lineTo(l.endX,l.endY);ctx.stroke();ctx.strokeStyle=c3;ctx.lineWidth=2*camera.zoom;ctx.beginPath();ctx.moveTo(l.startX,l.startY);ctx.lineTo(l.endX,l.endY);ctx.stroke();return true;});

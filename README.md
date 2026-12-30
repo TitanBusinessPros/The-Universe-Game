@@ -52,7 +52,7 @@ file.
   its own older, flat values — its layout is deliberately compact.)
 - **Resource deposits ("mines")** — neutral map objects, 5,000 resources
   each, one guaranteed near every home planet plus more scattered across the
-  galaxy. A **Mining Ship** (no weapons, no defense) parked within range of
+  galaxy. A **Mining Ship** (100 HP, no weapons or defense) parked within range of
   one drains it at 600/hour (900/hour with Improved Extraction, 1,200/hour
   with Deep Mining on top). AI nations use this system too, not just the
   player — their own research now prioritizes Mining Operations first
@@ -61,6 +61,10 @@ file.
   Ships carry up to 500 resources home, unload automatically, and return to
   a live mine. The final partial load is delivered when no live mines remain;
   an exhausted mine disappears and is omitted from saves.
+- **Enemy ship radar** — a small, collapsible top-left display sweeps around
+  and plots every living enemy vessel as a red dot, including regular nations,
+  aliens, and roaming factions. It covers the whole galaxy independently of
+  the existing Planet Radar's range, upgrades, and contact panels.
 - **Planet Defense Gun and buildings** — every planet building starts with
   1,000 HP. The Defense Gun fires a green laser with the regular laser sound
   at enemies within 250 units of the gun (375 after Fortified Defenses).
