@@ -1034,22 +1034,8 @@
             bottom: 24px;
             transform: translateX(-50%);
         }
-        #felisgatherTimer {
-            display: none;
-            position: fixed;
-            top: 16px;
-            right: 16px;
-            z-index: 950;
-            min-width: 220px;
-            padding: 10px 12px;
-            color: #fff;
-            background: rgba(13, 22, 34, .92);
-            border: 1px solid #fff;
-            border-radius: 8px;
-            font: bold 13px 'Courier New', monospace;
-        }
-        #felisgatherTimer button { float: right; cursor: pointer; }
-        #felisgatherTimer.collapsed #felisgatherTimerBody { display: none; }
+        #legendTimers { min-width: 0; }
+        #felisgatherTimer { display: none; margin-top: 4px; color: #fff; }
     </style>
 </head>
 <body>
@@ -1171,11 +1157,6 @@
         </div>
         
         <canvas id="canvas"></canvas>
-        <section id="felisgatherTimer" role="timer" aria-label="Felisgather arrival timer">
-            <button type="button" id="felisgatherTimerToggle" aria-expanded="true" onclick="toggleFelisgatherTimer()">Minimize</button>
-            <div>Felisgathers arriving in</div>
-            <div id="felisgatherTimerBody"><span id="felisgatherTimerTime">30:00</span></div>
-        </section>
         <div id="incomingRadar" role="status" aria-live="off" hidden></div>
         <section id="sweepRadar" aria-label="Enemy ship radar">
             <button id="sweepRadarToggle" type="button" aria-expanded="true" onclick="toggleSweepRadar()">
@@ -1337,7 +1318,10 @@
 
         <div id="legend">
             <div id="legendHeader" onclick="toggleLegend()">
-                <span id="timerDisplay">⏱️ Next turn in: --:--</span>
+                <div id="legendTimers">
+                    <span id="timerDisplay">⏱️ Next turn in: --:--</span>
+                    <span id="felisgatherTimer" role="timer" aria-label="Felisgather arrival timer">Felisgathers arriving in <span id="felisgatherTimerTime">30:00</span></span>
+                </div>
                 <span id="legendArrow">▼</span>
             </div>
             <div id="legendBody">
@@ -1416,10 +1400,11 @@
         function setSoundEnabled(enabled) {
             soundEnabled = enabled;
             if (bgMusic) {
-                bgMusic.muted = !soundEnabled || gameState.selectedMapId === 2;
+                const sector3VideoPlaying = gameState.selectedMapId === 2 && !gameState.gameStarted;
+                bgMusic.muted = !soundEnabled || sector3VideoPlaying;
                 document.getElementById('soundToggle').textContent = soundEnabled ? '🔊 SOUND ON' : '🔇 SOUND OFF';
 
-                if (soundEnabled && gameState.selectedMapId !== 2 && bgMusic.paused) {
+                if (soundEnabled && !sector3VideoPlaying && bgMusic.paused) {
                     // Try to play the audio
                     bgMusic.play().catch(err => {
                         console.log('Audio play failed:', err);
@@ -1475,7 +1460,7 @@
         }
 
         function startMusic() {
-            if (soundEnabled && bgMusic && gameState.selectedMapId !== 2) {
+            if (soundEnabled && bgMusic && (gameState.selectedMapId !== 2 || gameState.gameStarted)) {
                 bgMusic.play().catch(err => {
                     console.log('Audio play failed:', err);
                 });
@@ -1505,7 +1490,13 @@
             // one ended (showGameOver() turns it back off).
             gameState.gameOver = false;
             gameState.lastFrameTime = Date.now();
-            startMusic();
+            if (gameState.selectedMapId === 2) {
+                // Sector 3 begins its background track as soon as its video ends.
+                if (!soundManuallySet && !soundEnabled) enableSoundAutomatically();
+                else setSoundEnabled(soundEnabled);
+            } else {
+                startMusic();
+            }
             updateFelisgatherTimerDisplay();
             whenImagesReady(() => {
                 enableSoundAutomatically();
@@ -3656,14 +3647,6 @@
                 const unit = new Unit(planet.x + Math.cos(angle) * distance, planet.y + Math.sin(angle) * distance, 'felisgather', FELISGATHER_ID);
                 country.units.push(unit);
             }
-        }
-
-        function toggleFelisgatherTimer() {
-            const timer = document.getElementById('felisgatherTimer');
-            const collapsed = timer.classList.toggle('collapsed');
-            const button = document.getElementById('felisgatherTimerToggle');
-            button.textContent = collapsed ? 'Expand' : 'Minimize';
-            button.setAttribute('aria-expanded', String(!collapsed));
         }
 
         function updateFelisgatherTimerDisplay() {
@@ -7038,7 +7021,7 @@
             gameState.selectedMapId = mapId;
             gameState.felisgatherSecondsRemaining = FELISGATHER_ARRIVAL_SECONDS;
             if (mapId === 2) {
-                if (bgMusic) { bgMusic.pause(); bgMusic.muted = true; }
+                if (bgMusic) { bgMusic.pause(); bgMusic.muted = true; bgMusic.currentTime = 0; }
                 if (introMusic) { introMusic.pause(); introMusic.muted = true; }
             }
             // fogOfWarEnabled itself is already up to date here - the map-

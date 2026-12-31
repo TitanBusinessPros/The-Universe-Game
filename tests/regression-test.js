@@ -132,7 +132,7 @@ vm.runInContext(
     context,
     { filename: 'grab-refs.js' }
 );
-vm.runInContext('Object.assign(this.__test, { FELISGATHER_ARRIVAL_SECONDS, sendFelisgatherWave, toggleFelisgatherTimer, updateFelisgatherTimerDisplay });', context);
+vm.runInContext('Object.assign(this.__test, { FELISGATHER_ARRIVAL_SECONDS, sendFelisgatherWave, updateFelisgatherTimerDisplay });', context);
 const {
     Country, Island, Unit, Building, gameState, setDifficulty, DIFFICULTY_PRESETS, checkGameOver, switchToNextHumanSeat,
     ResourceDeposit, resourceDeposits, updateMiningAndResearch, spawnResourceDeposits, TECH_TREE, UNIT_TECH_REQUIREMENTS,
@@ -167,7 +167,7 @@ const {
     MAP_CONFIGS, openMapSelect, closeMapSelect, chooseMap, populateMapGrid, showMapDetails, closeMapDetails,
     applyMapBackground, spaceBackgroundImage, SPACE_BACKGROUND_URL, MAP_IMAGE_URLS,
     RAIDER_PACK_TYPES, RAIDER_PACK_SIZE, RAIDER_PACK_BASE_ID, spawnAlienRaiderPacks, clearAlienRaiderPacks, ALIEN_ONLY_UNIT_TYPES,
-    FELISGATHER_COUNT, FELISGATHER_HP, FELISGATHER_CONVERT_RANGE, FELISGATHER_ARRIVAL_SECONDS, FELISGATHER_ID, spawnFelisgathers, sendFelisgatherWave, clearFelisgathers, toggleFelisgatherTimer, updateFelisgatherTimerDisplay,
+    FELISGATHER_COUNT, FELISGATHER_HP, FELISGATHER_CONVERT_RANGE, FELISGATHER_ARRIVAL_SECONDS, FELISGATHER_ID, spawnFelisgathers, sendFelisgatherWave, clearFelisgathers, updateFelisgatherTimerDisplay,
     MAP_PLANET_LAYOUTS, MAP_LAYOUT_LABELS, sampleLayoutCandidate, spreadPositionForLayout, repositionPlanetsForMap,
     GALAXY_LANDMARK_MAX_SCREEN_FRACTION, isNamedNationId, getCannonTier, initiateCannonPlacement, blendToward,
     LASER_CORE_COLORS, CANNON_COST, CANNON_BASE_RANGE, CANNON_RANGE_STEP, CANNON_RANGE_TIERS, CANNON_BASE_HP,
@@ -2687,7 +2687,7 @@ check('spawnFelisgathers() starts empty and sendFelisgatherWave() delivers ten s
     return problems;
 });
 
-check('Sector 3 plays its local video before gameplay and keeps the MP3 tracks silent', () => {
+check('Sector 3 starts background music after its video and keeps intro MP3 silent', () => {
     gameState.countries = [];
     gameState.playerCountry = null;
     vm.runInContext('initGame();', context, { filename: 'sector3-video-setup.js' });
@@ -2703,19 +2703,27 @@ check('Sector 3 plays its local video before gameplay and keeps the MP3 tracks s
     if (gameState.gameStarted) problems.push('gameplay began before the video ended');
     if (typeof video.onended !== 'function') problems.push('video ending does not start gameplay');
     if (!vm.runInContext('bgMusic.muted && introMusic.muted', context)) problems.push('MP3 music was audible in Sector 3');
+    vm.runInContext('bgMusic.__playCount = 0; bgMusic.play = () => { bgMusic.__playCount++; return Promise.resolve(); }; introMusic.__playCount = 0; introMusic.play = () => { introMusic.__playCount++; return Promise.resolve(); };', context);
     setSoundEnabled(true);
-    if (!vm.runInContext('bgMusic.muted && introMusic.muted', context)) problems.push('sound toggle re-enabled MP3 music in Sector 3');
+    if (!vm.runInContext('bgMusic.muted && introMusic.muted', context)) problems.push('sound toggle enabled music during the Sector 3 video');
+    if (vm.runInContext('bgMusic.__playCount', context) !== 0) problems.push('background music started before the video ended');
     gameState.lastFrameTime = Date.now() - 60 * 60 * 1000;
     video.onended();
     if (!gameState.gameStarted) problems.push('gameplay did not begin after the video ended');
     if (gameState.felisgatherSecondsRemaining !== FELISGATHER_ARRIVAL_SECONDS) problems.push('the arrival countdown did not start at 30 minutes');
     if (Date.now() - gameState.lastFrameTime > 1000) problems.push('menu and video time leaked into the arrival countdown');
+    if (vm.runInContext('bgMusic.muted', context)) problems.push('background music stayed muted after the video');
+    if (vm.runInContext('bgMusic.__playCount', context) < 1) problems.push('background music did not start after the video');
+    if (!vm.runInContext('introMusic.muted', context) || vm.runInContext('introMusic.__playCount', context) !== 0) problems.push('the intro MP3 played after the video');
+    setSoundEnabled(false);
+    setSoundEnabled(true);
+    if (vm.runInContext('bgMusic.muted || !introMusic.muted || introMusic.__playCount !== 0', context)) problems.push('sound toggle did not restore only background music in Sector 3');
     gameState.gameStarted = false;
     gameState.selectedMapId = null;
     return problems;
 });
 
-check('Sector 3 arrival clock sends a new ten-ship wave every 30 minutes and can be minimized', () => {
+check('Sector 3 arrival clock lives in the bottom-left timer box and sends a wave every 30 minutes', () => {
     gameState.countries = [];
     gameState.playerCountry = null;
     vm.runInContext('initGame();', context, { filename: 'sector3-timer-setup.js' });
@@ -2737,9 +2745,13 @@ check('Sector 3 arrival clock sends a new ten-ship wave every 30 minutes and can
     updateFelisgatherTimerDisplay();
     const timer = document.getElementById('felisgatherTimer');
     if (timer.style.display !== 'block') problems.push('the arrival timer is hidden during Sector 3');
-    toggleFelisgatherTimer();
-    if (!timer.classList.contains('collapsed')) problems.push('the arrival timer could not be minimized');
-    toggleFelisgatherTimer();
+    if (timer.closest('#legend') !== document.getElementById('legend')) problems.push('the arrival timer is outside the bottom-left timer box');
+    const legendBody = document.getElementById('legendBody');
+    const wasCollapsed = legendBody.classList.contains('collapsed');
+    toggleLegend();
+    if (legendBody.classList.contains('collapsed') === wasCollapsed) problems.push('the bottom-left timer box could not be minimized');
+    if (timer.style.display !== 'block') problems.push('minimizing the timer box hid the Felisgather countdown');
+    toggleLegend();
     const saved = buildSaveData();
     if (Math.abs(saved.felisgatherSecondsRemaining - gameState.felisgatherSecondsRemaining) > 0.001) problems.push('the arrival clock was not saved');
     gameState.felisgatherSecondsRemaining = 42;
