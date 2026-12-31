@@ -87,6 +87,7 @@ function makeFakeCtx() {
 window.HTMLCanvasElement.prototype.getContext = function () { return makeFakeCtx(); };
 window.HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };
 window.HTMLMediaElement.prototype.pause = function () {};
+window.HTMLMediaElement.prototype.load = function () {};
 if (!window.Audio) {
     window.Audio = function () {
         return { play: () => Promise.resolve(), pause() {}, loop: false, volume: 1, muted: true, paused: true, currentTime: 0 };
@@ -131,6 +132,7 @@ vm.runInContext(
     context,
     { filename: 'grab-refs.js' }
 );
+vm.runInContext('Object.assign(this.__test, { FELISGATHER_ARRIVAL_SECONDS, sendFelisgatherWave, toggleFelisgatherTimer, updateFelisgatherTimerDisplay });', context);
 const {
     Country, Island, Unit, Building, gameState, setDifficulty, DIFFICULTY_PRESETS, checkGameOver, switchToNextHumanSeat,
     ResourceDeposit, resourceDeposits, updateMiningAndResearch, spawnResourceDeposits, TECH_TREE, UNIT_TECH_REQUIREMENTS,
@@ -165,7 +167,7 @@ const {
     MAP_CONFIGS, openMapSelect, closeMapSelect, chooseMap, populateMapGrid, showMapDetails, closeMapDetails,
     applyMapBackground, spaceBackgroundImage, SPACE_BACKGROUND_URL, MAP_IMAGE_URLS,
     RAIDER_PACK_TYPES, RAIDER_PACK_SIZE, RAIDER_PACK_BASE_ID, spawnAlienRaiderPacks, clearAlienRaiderPacks, ALIEN_ONLY_UNIT_TYPES,
-    FELISGATHER_COUNT, FELISGATHER_HP, FELISGATHER_CONVERT_RANGE, FELISGATHER_ID, spawnFelisgathers, clearFelisgathers,
+    FELISGATHER_COUNT, FELISGATHER_HP, FELISGATHER_CONVERT_RANGE, FELISGATHER_ARRIVAL_SECONDS, FELISGATHER_ID, spawnFelisgathers, sendFelisgatherWave, clearFelisgathers, toggleFelisgatherTimer, updateFelisgatherTimerDisplay,
     MAP_PLANET_LAYOUTS, MAP_LAYOUT_LABELS, sampleLayoutCandidate, spreadPositionForLayout, repositionPlanetsForMap,
     GALAXY_LANDMARK_MAX_SCREEN_FRACTION, isNamedNationId, getCannonTier, initiateCannonPlacement, blendToward,
     LASER_CORE_COLORS, CANNON_COST, CANNON_BASE_RANGE, CANNON_RANGE_STEP, CANNON_RANGE_TIERS, CANNON_BASE_HP,
@@ -2656,15 +2658,9 @@ check('aiTurn()\'s isRaiderPack branch never targets Cyborg/Zoonester/Roufestrea
     return problems;
 });
 
-// ---------- Map 3's Felisgathers (2026-09-13, per direct request) ----------
-//    "peacekeepers that go around converting ships within 200 range... that
-//    ship turns bright white and follows the Felisgather around... they
-//    convert one ship each turn... they don't attack the ships they
-//    capture[, but the ships they] capture attack anything around them and
-//    when they have a pack going around they attack all the earth nations
-//    only... hp of 400... 3 of these ships."
+// ---------- Sector 3 Felisgather video, timed waves, and conversion ----------
 
-check('spawnFelisgathers() creates exactly FELISGATHER_COUNT converters in one Felisgather Collective, flagged isFelisgather with no buildings', () => {
+check('spawnFelisgathers() starts empty and sendFelisgatherWave() delivers ten ships 500 range from the player planet', () => {
     gameState.countries = [];
     gameState.playerCountry = null;
     vm.runInContext('initGame();', context, { filename: 'felisgather-spawn-setup.js' });
@@ -2674,12 +2670,94 @@ check('spawnFelisgathers() creates exactly FELISGATHER_COUNT converters in one F
     if (collectives.length !== 1) problems.push(`expected exactly 1 Felisgather Collective country, got ${collectives.length}`);
     const collective = collectives[0];
     if (collective) {
+        if (collective.units.length !== 0) problems.push('converters should wait for the first 30 minute arrival');
+        gameState.playerCountry = gameState.countries[0];
+        gameState.selectedMapId = 2;
+        gameState.gameOver = false;
+        sendFelisgatherWave();
         if (collective.units.length !== FELISGATHER_COUNT) problems.push(`expected ${FELISGATHER_COUNT} converter units, got ${collective.units.length}`);
         if (collective.units.some(u => u.type !== 'felisgather')) problems.push('every unit spawnFelisgathers() creates should be type felisgather');
         if (collective.units.some(u => u.hp !== FELISGATHER_HP)) problems.push(`not every converter spawned with ${FELISGATHER_HP} HP`);
+        if (collective.units.some(u => Math.hypot(u.x - gameState.playerCountry.island.x, u.y - gameState.playerCountry.island.y) < FELISGATHER_CONVERT_RANGE)) problems.push('a wave ship spawned inside the 500 range standoff');
         if (collective.island.buildings.length !== 0) problems.push('expected an empty buildings array');
         if (collective.id >= 0) problems.push(`expected a negative sentinel id, got ${collective.id}`);
     }
+    clearFelisgathers();
+    gameState.selectedMapId = null;
+    return problems;
+});
+
+check('Sector 3 plays its local video before gameplay and keeps the MP3 tracks silent', () => {
+    gameState.countries = [];
+    gameState.playerCountry = null;
+    vm.runInContext('initGame();', context, { filename: 'sector3-video-setup.js' });
+    gameState.gameStarted = false;
+    setSoundEnabled(true);
+    openMapSelect(0);
+    chooseMap(2);
+    const video = document.getElementById('briefingVideo');
+    const problems = [];
+    if (!fs.existsSync(path.join(__dirname, '..', 'Videos', 'Sector-3-1.mp4'))) problems.push('the Sector 3 video file is missing');
+    if (!video.src.endsWith('/Videos/Sector-3-1.mp4')) problems.push('Sector 3 did not select its local MP4');
+    if (!document.getElementById('videoScreen').classList.contains('sector3Intro')) problems.push('the intro is not using the full-screen overlay');
+    if (gameState.gameStarted) problems.push('gameplay began before the video ended');
+    if (typeof video.onended !== 'function') problems.push('video ending does not start gameplay');
+    if (!vm.runInContext('bgMusic.muted && introMusic.muted', context)) problems.push('MP3 music was audible in Sector 3');
+    setSoundEnabled(true);
+    if (!vm.runInContext('bgMusic.muted && introMusic.muted', context)) problems.push('sound toggle re-enabled MP3 music in Sector 3');
+    gameState.lastFrameTime = Date.now() - 60 * 60 * 1000;
+    video.onended();
+    if (!gameState.gameStarted) problems.push('gameplay did not begin after the video ended');
+    if (gameState.felisgatherSecondsRemaining !== FELISGATHER_ARRIVAL_SECONDS) problems.push('the arrival countdown did not start at 30 minutes');
+    if (Date.now() - gameState.lastFrameTime > 1000) problems.push('menu and video time leaked into the arrival countdown');
+    gameState.gameStarted = false;
+    gameState.selectedMapId = null;
+    return problems;
+});
+
+check('Sector 3 arrival clock sends a new ten-ship wave every 30 minutes and can be minimized', () => {
+    gameState.countries = [];
+    gameState.playerCountry = null;
+    vm.runInContext('initGame();', context, { filename: 'sector3-timer-setup.js' });
+    spawnFelisgathers();
+    gameState.playerCountry = gameState.countries[0];
+    gameState.playerCountry.isPlayer = true;
+    gameState.selectedMapId = 2;
+    gameState.gameStarted = true;
+    gameState.gameOver = false;
+    gameState.paused = false;
+    gameState.turnTimeRemaining = TURN_TIME_SECONDS;
+    gameState.felisgatherSecondsRemaining = 0.1;
+    gameState.lastFrameTime = Date.now() - 1000;
+    updateTimer();
+    const collective = gameState.countries.find(c => c.isFelisgather);
+    const problems = [];
+    if (collective.units.length !== FELISGATHER_COUNT) problems.push('first 30 minute wave did not arrive');
+    if (gameState.felisgatherSecondsRemaining < FELISGATHER_ARRIVAL_SECONDS - 2) problems.push('the clock did not reset after the wave');
+    updateFelisgatherTimerDisplay();
+    const timer = document.getElementById('felisgatherTimer');
+    if (timer.style.display !== 'block') problems.push('the arrival timer is hidden during Sector 3');
+    toggleFelisgatherTimer();
+    if (!timer.classList.contains('collapsed')) problems.push('the arrival timer could not be minimized');
+    toggleFelisgatherTimer();
+    const saved = buildSaveData();
+    if (Math.abs(saved.felisgatherSecondsRemaining - gameState.felisgatherSecondsRemaining) > 0.001) problems.push('the arrival clock was not saved');
+    gameState.felisgatherSecondsRemaining = 42;
+    applySaveData(saved);
+    if (Math.abs(gameState.felisgatherSecondsRemaining - saved.felisgatherSecondsRemaining) > 0.001) problems.push('loading did not restore the arrival clock');
+    const restoredCollective = gameState.countries.find(c => c.isFelisgather);
+    if (restoredCollective.units.length !== FELISGATHER_COUNT) problems.push('loading lost the first Felisgather wave');
+    gameState.felisgatherSecondsRemaining = 0.1;
+    gameState.lastFrameTime = Date.now() - 1000;
+    updateTimer();
+    if (restoredCollective.units.length !== 2 * FELISGATHER_COUNT) problems.push('the second 30 minute wave did not arrive');
+    gameState.paused = true;
+    const pausedRemaining = gameState.felisgatherSecondsRemaining;
+    gameState.lastFrameTime = Date.now() - 1000;
+    updateTimer();
+    if (gameState.felisgatherSecondsRemaining !== pausedRemaining) problems.push('the clock advanced while paused');
+    gameState.gameStarted = false;
+    gameState.selectedMapId = null;
     clearFelisgathers();
     return problems;
 });
@@ -2758,6 +2836,9 @@ check('an empty-buildings Felisgather Collective can never block victory or get 
     vm.runInContext('initGame();', context, { filename: 'felisgather-victory-setup.js' });
     spawnFelisgathers();
     startGame(0);
+    gameState.selectedMapId = 2;
+    gameState.gameOver = false;
+    sendFelisgatherWave();
     gameState.countries.forEach(c => {
         if (c.isPlayer || c.isFelisgather) return;
         c.island.buildings.forEach(b => { b.destroyed = true; b.hp = 0; });
@@ -2783,6 +2864,10 @@ check('a Felisgather converts a nearby Earth-nation ship within range, once per 
     spawnFelisgathers();
     startGame(0);
     const collective = gameState.countries.find(c => c.isFelisgather);
+    gameState.selectedMapId = 2;
+    gameState.gameOver = false;
+    sendFelisgatherWave();
+    collective.units = [collective.units[0]];
     const felisgather = collective.units[0];
     const victim = new Unit(felisgather.x + 50, felisgather.y, 'stormbreaker', gameState.playerCountry.id);
     victim.attackMoveTarget = { kind: 'unit', unit: felisgather }; // a standing order that conversion should cancel
@@ -2809,19 +2894,26 @@ check('a Felisgather converts a nearby Earth-nation ship within range, once per 
     return problems;
 });
 
-check('a Felisgather never converts a ship out of range, a ground unit, or a unit belonging to another hostile faction', () => {
+check('a Felisgather converts ground troops but never Mining Ships, Cannons, distant units, or alien units', () => {
     gameState.countries = [];
     gameState.playerCountry = null;
     vm.runInContext('initGame();', context, { filename: 'felisgather-convert-restrictions-setup.js' });
     spawnFelisgathers();
     startGame(0);
     const collective = gameState.countries.find(c => c.isFelisgather);
+    gameState.selectedMapId = 2;
+    gameState.gameOver = false;
+    sendFelisgatherWave();
+    collective.units = [collective.units[0]];
     const felisgather = collective.units[0];
 
     const tooFar = new Unit(felisgather.x + FELISGATHER_CONVERT_RANGE + 500, felisgather.y, 'stormbreaker', gameState.playerCountry.id);
     gameState.playerCountry.units.push(tooFar);
     const groundTroop = new Unit(felisgather.x + 10, felisgather.y, 'groundpounders', gameState.playerCountry.id);
     gameState.playerCountry.units.push(groundTroop);
+    const miner = new Unit(felisgather.x + 5, felisgather.y, 'miningship', gameState.playerCountry.id);
+    const cannon = new Unit(felisgather.x + 5, felisgather.y, 'cannon', gameState.playerCountry.id);
+    gameState.playerCountry.units.push(miner, cannon);
     const cyborg = gameState.countries.find(c => c.isCyborg);
     let cyborgVictim = null;
     if (cyborg) {
@@ -2832,56 +2924,91 @@ check('a Felisgather never converts a ship out of range, a ground unit, or a uni
     collective.aiTurn();
     const problems = [];
     if (tooFar.countryId !== gameState.playerCountry.id) problems.push('a ship well outside FELISGATHER_CONVERT_RANGE was converted anyway');
-    if (groundTroop.countryId !== gameState.playerCountry.id) problems.push('a ground unit was converted - only ships should be convertible');
+    if (groundTroop.countryId !== collective.id) problems.push('ground troops should be convertible');
+    if (miner.countryId !== gameState.playerCountry.id) problems.push('Mining Ships must not be converted');
+    if (cannon.countryId !== gameState.playerCountry.id) problems.push('Cannons must not be converted');
     if (cyborgVictim && cyborgVictim.countryId !== cyborg.id) problems.push('a Cyborg unit was converted - only Earth-nation ships should be convertible');
     clearFelisgathers();
     return problems;
 });
 
-check('a captured (converted) ship attacks Earth nations in range using its own stats, and never targets Cyborg/Zoonester/Roufestreal/another raider pack', () => {
+check('Felisgather movement holds at least 500 range from the nearest player troop', () => {
+    gameState.countries = [];
+    gameState.playerCountry = null;
+    vm.runInContext('initGame();', context, { filename: 'felisgather-standoff-setup.js' });
+    spawnFelisgathers();
+    gameState.playerCountry = gameState.countries[0];
+    gameState.selectedMapId = 2;
+    gameState.gameOver = false;
+    gameState.playerCountry.units = [];
+    sendFelisgatherWave();
+    const collective = gameState.countries.find(c => c.isFelisgather);
+    const converter = collective.units[0];
+    const troop = new Unit(converter.x - 100, converter.y, 'stormbreaker', gameState.playerCountry.id);
+    gameState.playerCountry.units.push(troop);
+    converter.update();
+    const distance = Math.hypot(converter.x - troop.x, converter.y - troop.y);
+    clearFelisgathers();
+    gameState.selectedMapId = null;
+    return distance < FELISGATHER_CONVERT_RANGE - 0.01 ? [`converter approached within ${distance} of a player troop`] : [];
+});
+
+check('a converted troop attacks the player troops, Cannons, and buildings using its own damage', () => {
     gameState.countries = [];
     gameState.playerCountry = null;
     vm.runInContext('initGame();', context, { filename: 'felisgather-captive-attack-setup.js' });
     spawnFelisgathers();
     startGame(0);
     const collective = gameState.countries.find(c => c.isFelisgather);
-    // A captured ship, placed directly in the collective's own roster (as if
-    // already converted), with a live Earth-nation target in range.
+    gameState.playerCountry.units = [];
     const captive = new Unit(0, 0, 'stormbreaker', collective.id);
     collective.units.push(captive);
-    const enemyNation = gameState.countries.find(c => !c.isPlayer && !c.isCyborg && !c.isZoonester && !c.isRoufestreal && !c.isFelisgather);
-    const target = new Unit(captive.x + 10, captive.y, 'stormbreaker', enemyNation.id);
-    enemyNation.units.push(target);
+    const target = new Unit(captive.x + 10, captive.y, 'stormbreaker', gameState.playerCountry.id);
+    gameState.playerCountry.units.push(target);
     const hpBefore = target.hp;
 
     collective.aiTurn();
     const problems = [];
     if (target.hp !== hpBefore - captive.getAttackPower()) problems.push(`expected the captive to deal its own ${captive.getAttackPower()} attack power, target hp went ${hpBefore} -> ${target.hp}`);
     if (!captive.hasAttacked) problems.push('expected the attacking captive to be marked hasAttacked');
+    gameState.playerCountry.units = [];
+    const cannon = new Unit(captive.x + 10, captive.y, 'cannon', gameState.playerCountry.id);
+    gameState.playerCountry.units.push(cannon);
+    const cannonHp = cannon.hp;
+    captive.hasAttacked = false;
+    collective.aiTurn();
+    if (cannon.hp !== cannonHp - captive.getAttackPower()) problems.push('a converted ship did not attack the player Cannon');
+    gameState.playerCountry.units = [];
+    const building = gameState.playerCountry.island.buildings.find(b => !b.destroyed);
+    const buildingHp = building.hp;
+    captive.x = gameState.playerCountry.island.x + building.x + 10;
+    captive.y = gameState.playerCountry.island.y + building.y;
+    captive.hasAttacked = false;
+    collective.aiTurn();
+    if (building.hp !== buildingHp - captive.getAttackPower()) problems.push('a converted ship did not attack a player building');
     clearFelisgathers();
     return problems;
 });
 
-check('a captured ship with nothing in range follows the nearest Felisgather instead of standing still', () => {
+check('a converted ship with nothing in range advances toward the player planet', () => {
     gameState.countries = [];
     gameState.playerCountry = null;
     vm.runInContext('initGame();', context, { filename: 'felisgather-follow-setup.js' });
     spawnFelisgathers();
     startGame(0);
     const collective = gameState.countries.find(c => c.isFelisgather);
-    const felisgather = collective.units[0];
-    // Far from the felisgather, and far from every real Earth nation too, so
-    // nothing is in attack range - the only sensible action is to follow.
-    const captive = new Unit(felisgather.x + 500, felisgather.y + 500, 'stormbreaker', collective.id);
+    gameState.playerCountry.units = [];
+    const planet = gameState.playerCountry.island;
+    const captive = new Unit(planet.x + 1500, planet.y + 1500, 'stormbreaker', collective.id);
     collective.units.push(captive);
 
     collective.aiTurn();
     const problems = [];
-    if (typeof captive.targetX !== 'number') problems.push('expected the idle captive to be given a move order toward the Felisgather pack');
+    if (typeof captive.targetX !== 'number') problems.push('expected the idle captive to move toward the player planet');
     else {
-        const distBefore = Math.hypot(felisgather.x - (felisgather.x + 500), felisgather.y - (felisgather.y + 500));
-        const distToNewTarget = Math.hypot(felisgather.x - captive.targetX, felisgather.y - captive.targetY);
-        if (distToNewTarget >= distBefore) problems.push('expected the follow move order to head toward the Felisgather, not away from it');
+        const distBefore = Math.hypot(planet.x - captive.x, planet.y - captive.y);
+        const distToNewTarget = Math.hypot(planet.x - captive.targetX, planet.y - captive.targetY);
+        if (distToNewTarget >= distBefore) problems.push('expected movement toward the player planet');
     }
     clearFelisgathers();
     return problems;

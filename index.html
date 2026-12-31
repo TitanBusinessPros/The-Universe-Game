@@ -1002,6 +1002,54 @@
             padding: 12px 24px;
             font-size: 16px;
         }
+        #videoScreen.sector3Intro {
+            position: fixed;
+            inset: 0;
+            top: 0;
+            left: 0;
+            transform: none;
+            box-sizing: border-box;
+            width: 100vw;
+            height: 100vh;
+            max-width: none;
+            max-height: none;
+            padding: 0;
+            border-radius: 0;
+            background: #000;
+            z-index: 3000;
+        }
+        #videoScreen.sector3Intro h2 { display: none; }
+        #videoScreen.sector3Intro video {
+            width: 100%;
+            height: 100%;
+            max-width: none;
+            max-height: none;
+            border: 0;
+            border-radius: 0;
+            object-fit: contain;
+        }
+        #videoScreen.sector3Intro button {
+            position: absolute;
+            left: 50%;
+            bottom: 24px;
+            transform: translateX(-50%);
+        }
+        #felisgatherTimer {
+            display: none;
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            z-index: 950;
+            min-width: 220px;
+            padding: 10px 12px;
+            color: #fff;
+            background: rgba(13, 22, 34, .92);
+            border: 1px solid #fff;
+            border-radius: 8px;
+            font: bold 13px 'Courier New', monospace;
+        }
+        #felisgatherTimer button { float: right; cursor: pointer; }
+        #felisgatherTimer.collapsed #felisgatherTimerBody { display: none; }
     </style>
 </head>
 <body>
@@ -1108,7 +1156,7 @@
                 <source src="https://github.com/TitanBusinessPros/DeepSeaGems/raw/main/NG-Ad-1.mp4" type="video/mp4">
                 Your browser does not support the video tag.
             </video>
-            <button onclick="closeVideo()" style="background: #00ff00;">START GAME</button>
+            <button id="briefingVideoButton" onclick="closeVideo()" style="background: #00ff00;">START GAME</button>
         </div>
         
         <div id="gameOverScreen">
@@ -1123,6 +1171,11 @@
         </div>
         
         <canvas id="canvas"></canvas>
+        <section id="felisgatherTimer" role="timer" aria-label="Felisgather arrival timer">
+            <button type="button" id="felisgatherTimerToggle" aria-expanded="true" onclick="toggleFelisgatherTimer()">Minimize</button>
+            <div>Felisgathers arriving in</div>
+            <div id="felisgatherTimerBody"><span id="felisgatherTimerTime">30:00</span></div>
+        </section>
         <div id="incomingRadar" role="status" aria-live="off" hidden></div>
         <section id="sweepRadar" aria-label="Enemy ship radar">
             <button id="sweepRadarToggle" type="button" aria-expanded="true" onclick="toggleSweepRadar()">
@@ -1363,10 +1416,10 @@
         function setSoundEnabled(enabled) {
             soundEnabled = enabled;
             if (bgMusic) {
-                bgMusic.muted = !soundEnabled;
+                bgMusic.muted = !soundEnabled || gameState.selectedMapId === 2;
                 document.getElementById('soundToggle').textContent = soundEnabled ? '🔊 SOUND ON' : '🔇 SOUND OFF';
 
-                if (soundEnabled && bgMusic.paused) {
+                if (soundEnabled && gameState.selectedMapId !== 2 && bgMusic.paused) {
                     // Try to play the audio
                     bgMusic.play().catch(err => {
                         console.log('Audio play failed:', err);
@@ -1374,11 +1427,11 @@
                 }
             }
             if (introMusic) {
-                introMusic.muted = !soundEnabled;
+                introMusic.muted = !soundEnabled || gameState.selectedMapId === 2;
                 // Doesn't (re)start it here - it's already playing (muted) from
                 // initAudio() - this only ever needs to resume it if something else
                 // had it paused, never restart from the top once it's already finished.
-                if (soundEnabled && introMusic.paused && !introMusic.__finished) {
+                if (soundEnabled && gameState.selectedMapId !== 2 && introMusic.paused && !introMusic.__finished) {
                     introMusic.play().catch(err => {
                         console.log('Audio play failed:', err);
                     });
@@ -1422,7 +1475,7 @@
         }
 
         function startMusic() {
-            if (soundEnabled && bgMusic) {
+            if (soundEnabled && bgMusic && gameState.selectedMapId !== 2) {
                 bgMusic.play().catch(err => {
                     console.log('Audio play failed:', err);
                 });
@@ -1451,7 +1504,9 @@
             // fresh match always re-arms it, even right after a previous
             // one ended (showGameOver() turns it back off).
             gameState.gameOver = false;
+            gameState.lastFrameTime = Date.now();
             startMusic();
+            updateFelisgatherTimerDisplay();
             whenImagesReady(() => {
                 enableSoundAutomatically();
                 createSpaceElements();
@@ -3433,29 +3488,21 @@
             desc: `${p.hp} HP each. Patrols the galaxy in a pack of ${RAIDER_PACK_SIZE}, hunting only Earth nations - never the Cyborg/Zoonester/Roufestreal aliens, never another raider pack. Once a pack reaches a planet, it lays siege until that planet is destroyed or the whole pack is.`,
         }));
 
-        // Map 3's own hostile faction (2026-09-13, per direct request): 3
-        // "peacekeeper" ships that roam space and convert (not destroy) any
-        // Earth-nation ship they get near - see Country.aiTurn()'s
-        // isFelisgather branch for the actual rule. Unlike Sector 2's raider
-        // packs, the Felisgathers themselves never attack anything at all;
-        // their only action each turn is converting one nearby ship (per
-        // Felisgather) to their own side. A converted ship keeps its own
-        // type/stats but changes owner, turns bright white (see Unit.draw()),
-        // and starts fighting for the Felisgathers - attacking any Earth
-        // nation in range exactly like a raider pack does, and otherwise
-        // following the nearest Felisgather around. The captured roster only
-        // ever grows (no respawning, same as raider packs).
-        const FELISGATHER_COUNT = 3;
+        // Sector 3 sends ten converters to the player's planet every 30 minutes.
+        // They hold 500 range and convert eligible troops once per turn. Their
+        // captured units attack the player while new waves keep arriving.
+        const FELISGATHER_COUNT = 10;
         const FELISGATHER_HP = 400;
-        const FELISGATHER_CONVERT_RANGE = 200;
+        const FELISGATHER_CONVERT_RANGE = 500;
+        const FELISGATHER_ARRIVAL_SECONDS = 30 * 60;
         // Sentinel id, well clear of any real country id (0-26) or the
         // raider packs' own reserved range (RAIDER_PACK_BASE_ID and below) -
-        // one shared "collective" country holds all 3 converters plus every
+        // one shared "collective" country holds all converters plus every
         // ship they've captured, rather than one country per ship.
         const FELISGATHER_ID = -201;
         MAP_CONFIGS[2].roamingThreats = [{
             icon: '🕊️', label: 'Felisgather', count: FELISGATHER_COUNT,
-            desc: `${FELISGATHER_HP} HP each. Never attacks directly - instead, each one converts (not destroys) one nearby Earth-nation ship per turn within ${FELISGATHER_CONVERT_RANGE} range. A converted ship turns bright white, joins the Felisgathers' growing pack, and starts attacking Earth nations itself - the Felisgathers just keep roaming and converting more.`,
+            desc: `${FELISGATHER_COUNT} ships arrive at your planet every 30 minutes. Each has ${FELISGATHER_HP} HP and converts one troop per turn within ${FELISGATHER_CONVERT_RANGE} range. Mining Ships and Cannons cannot be converted. Converted troops attack your planet and forces. Destroy all enemy planets to win.`,
         }];
 
         // Direct report: picking a sector on the map-select screen was only
@@ -3573,16 +3620,11 @@
         // emptied in place.
         function clearFelisgathers() {
             gameState.countries = gameState.countries.filter(c => !c.isFelisgather);
+            const timer = document.getElementById('felisgatherTimer');
+            if (timer) timer.style.display = 'none';
         }
 
-        // Map 3 only (see chooseMap()) - one shared "collective" country
-        // starting with FELISGATHER_COUNT converter ships, same lightweight-
-        // country technique as spawnAlienRaiderPacks() (see that function's
-        // own comment for why - every existing piece of machinery that scans
-        // gameState.countries broadly picks this up for free). Grows over
-        // time as Country.aiTurn()'s isFelisgather branch converts more
-        // ships into it - never shrinks back except by combat losses, and
-        // never respawns once wiped out.
+        // Keep an empty collective in the roster until the first timed wave.
         function spawnFelisgathers() {
             clearFelisgathers();
             const bounds = getGalaxyBounds();
@@ -3600,12 +3642,36 @@
             };
             const country = new Country(FELISGATHER_ID, 'Felisgather Collective', '#ffffff', stubIsland, false);
             country.isFelisgather = true;
+            gameState.countries.push(country);
+        }
+
+        function sendFelisgatherWave() {
+            if (gameState.selectedMapId !== 2 || gameState.gameOver || !gameState.playerCountry) return;
+            const country = gameState.countries.find(c => c.isFelisgather);
+            if (!country) return;
+            const planet = gameState.playerCountry.island;
             for (let i = 0; i < FELISGATHER_COUNT; i++) {
                 const angle = (i / FELISGATHER_COUNT) * Math.PI * 2;
-                const unit = new Unit(stubIsland.x + Math.cos(angle) * 150, stubIsland.y + Math.sin(angle) * 150, 'felisgather', FELISGATHER_ID);
+                const distance = FELISGATHER_CONVERT_RANGE + 30;
+                const unit = new Unit(planet.x + Math.cos(angle) * distance, planet.y + Math.sin(angle) * distance, 'felisgather', FELISGATHER_ID);
                 country.units.push(unit);
             }
-            gameState.countries.push(country);
+        }
+
+        function toggleFelisgatherTimer() {
+            const timer = document.getElementById('felisgatherTimer');
+            const collapsed = timer.classList.toggle('collapsed');
+            const button = document.getElementById('felisgatherTimerToggle');
+            button.textContent = collapsed ? 'Expand' : 'Minimize';
+            button.setAttribute('aria-expanded', String(!collapsed));
+        }
+
+        function updateFelisgatherTimerDisplay() {
+            const timer = document.getElementById('felisgatherTimer');
+            if (!timer) return;
+            timer.style.display = gameState.selectedMapId === 2 && gameState.gameStarted && !gameState.gameOver ? 'block' : 'none';
+            const remaining = Math.max(0, Math.ceil(gameState.felisgatherSecondsRemaining));
+            document.getElementById('felisgatherTimerTime').textContent = `${Math.floor(remaining / 60).toString().padStart(2, '0')}:${(remaining % 60).toString().padStart(2, '0')}`;
         }
 
         let gameState = {
@@ -3628,6 +3694,7 @@
             actionMode: null,
             hoveredUnit: null,
             gameStarted: false,
+            felisgatherSecondsRemaining: FELISGATHER_ARRIVAL_SECONDS,
             // Direct request: warn before leaving/closing the tab while a
             // match is genuinely in progress - see the 'beforeunload'
             // listener below. False here (not yet game-started at all);
@@ -4506,9 +4573,7 @@
                 // as "unset" and fall through to the default speed of 2.
                 if (this.type === 'cannon') return;
                 // If unit has attacked, prevent movement until next turn
-                if (this.hasAttacked) {
-                    return;
-                }
+                if (this.hasAttacked && this.type !== 'felisgather') return;
                 
                 if (this.isGroundUnit()) {
                     let onIsland = false;
@@ -4542,15 +4607,24 @@
                 }
                 
                 // If unit has attacked this turn, it cannot move
-                if (this.hasAttacked) {
-                    return;
+                if (this.hasAttacked && this.type !== 'felisgather') return;
+
+                if (this.type === 'felisgather' && gameState.selectedMapId === 2 && gameState.playerCountry) {
+                    const player = gameState.playerCountry;
+                    const troops = player.units.filter(u => u.hp > 0 && u.type !== 'miningship' && u.type !== 'cannon');
+                    const target = troops.length ? troops.reduce((best, u) =>
+                        Math.hypot(u.x - this.x, u.y - this.y) < Math.hypot(best.x - this.x, best.y - this.y) ? u : best
+                    ) : player.island;
+                    const angle = Math.atan2(this.y - target.y, this.x - target.x);
+                    this.targetX = target.x + Math.cos(angle) * FELISGATHER_CONVERT_RANGE;
+                    this.targetY = target.y + Math.sin(angle) * FELISGATHER_CONVERT_RANGE;
                 }
                 
                 const dx = this.targetX - this.x;
                 const dy = this.targetY - this.y;
                 const dist = Math.sqrt(dx * dx + dy * dy);
 
-                if (dist > 2) {
+                if (dist > (this.type === 'felisgather' ? 0.01 : 2)) {
                     // Cosmetic: smoothly turn the drawn sprite to face the direction of
                     // travel instead of snapping instantly. Purely visual - facingAngle
                     // isn't read anywhere else.
@@ -4582,9 +4656,23 @@
                     // making real movement speed consistent at any other
                     // frame rate too (see frameDeltaTime's declaration).
                     speed *= frameDeltaTime * 60;
+                    if (this.type === 'felisgather') speed = Math.min(speed, dist);
 
-                    const newX = this.x + (dx / dist) * speed;
-                    const newY = this.y + (dy / dist) * speed;
+                    let newX = this.x + (dx / dist) * speed;
+                    let newY = this.y + (dy / dist) * speed;
+                    if (this.type === 'felisgather' && gameState.playerCountry) {
+                        const player = gameState.playerCountry;
+                        const troops = player.units.filter(u => u.hp > 0 && u.type !== 'miningship' && u.type !== 'cannon');
+                        const target = troops.length ? troops.reduce((best, u) =>
+                            Math.hypot(u.x - newX, u.y - newY) < Math.hypot(best.x - newX, best.y - newY) ? u : best
+                        ) : player.island;
+                        const separation = Math.hypot(newX - target.x, newY - target.y);
+                        if (separation < FELISGATHER_CONVERT_RANGE) {
+                            const angle = Math.atan2(newY - target.y, newX - target.x);
+                            newX = target.x + Math.cos(angle) * FELISGATHER_CONVERT_RANGE;
+                            newY = target.y + Math.sin(angle) * FELISGATHER_CONVERT_RANGE;
+                        }
+                    }
                     
                     if (this.isGroundUnit()) {
                         let onIsland = false;
@@ -5509,49 +5597,36 @@
                 // this at all).
                 if (this.isFelisgather) {
                     const converters = this.units.filter(u => u.type === 'felisgather' && u.hp > 0);
-                    const captives = this.units.filter(u => u.type !== 'felisgather' && u.hp > 0);
-                    if (converters.length === 0 && captives.length === 0) return; // wiped out - nothing left, ever (no respawning)
+                    if (this.units.every(u => u.hp <= 0)) return; // wait for the next timed wave
 
-                    // "Attack all the earth nations only" - same definition
-                    // of "Earth nation" every other alien faction/raider pack
-                    // already uses: the real 20/27-country roster, never
-                    // another hostile faction and never each other.
-                    const isEarthNation = (c) => c && !c.isCyborg && !c.isZoonester && !c.isRoufestreal && !c.isRaiderPack && !c.isFelisgather;
+                    const player = gameState.playerCountry;
+                    const canConvert = u => u.hp > 0 && u.type !== 'miningship' && u.type !== 'cannon' && u.type !== 'felisgather';
 
-                    // Movement: each converter roams independently rather
-                    // than beelining for a specific planet (they're
-                    // "cruising around space", not besieging anything) -
-                    // picks a fresh random point across the galaxy once it's
-                    // gotten close to its last one.
+                    // Hold a standoff position at conversion range from the
+                    // nearest player troop, or from the planet when none exist.
                     converters.forEach(unit => {
                         if (unit.hasAttacked) return;
-                        const hasWaypoint = typeof unit.targetX === 'number';
-                        const distToWaypoint = hasWaypoint ? Math.hypot(unit.targetX - unit.x, unit.targetY - unit.y) : 0;
-                        if (!hasWaypoint || distToWaypoint < 150) {
-                            const bounds = getGalaxyBounds();
-                            unit.moveTo(
-                                bounds.minX + Math.random() * (bounds.maxX - bounds.minX),
-                                bounds.minY + Math.random() * (bounds.maxY - bounds.minY)
-                            );
-                        }
+                        const troops = player ? player.units.filter(canConvert) : [];
+                        const target = troops.length ? troops.reduce((best, u) =>
+                            Math.hypot(u.x - unit.x, u.y - unit.y) < Math.hypot(best.x - unit.x, best.y - unit.y) ? u : best
+                        ) : (player && player.island);
+                        if (!target) return;
+                        const angle = Math.atan2(unit.y - target.y, unit.x - target.x);
+                        unit.moveTo(target.x + Math.cos(angle) * FELISGATHER_CONVERT_RANGE,
+                            target.y + Math.sin(angle) * FELISGATHER_CONVERT_RANGE);
                     });
 
-                    // Conversion: "they don't attack the ships they capture" -
-                    // this replaces combat entirely for a converter, gated by
-                    // the same once-per-turn hasAttacked flag every other
-                    // attack in this game uses. "Convert one ship each turn"
-                    // - per converter, not once for the whole pack, same as
-                    // how a raider pack's own units each get their own
-                    // opportunistic attack every turn.
+                    // Each converter takes one eligible player troop per turn.
+                    // Mining Ships and Cannons remain under player control.
                     converters.forEach(felisgather => {
                         if (felisgather.hasAttacked) return;
                         let nearestVictim = null, nearestCountry = null, nearestDist = Infinity;
                         gameState.countries.forEach(country => {
-                            if (!isEarthNation(country)) return;
+                            if (country !== player) return;
                             country.units.forEach(u => {
-                                if (u.isGroundUnit() || u.hp <= 0) return; // "converting ships" - ground troops aren't ships
+                                if (!canConvert(u)) return;
                                 const d = Math.hypot(u.x - felisgather.x, u.y - felisgather.y);
-                                if (d <= FELISGATHER_CONVERT_RANGE && d < nearestDist) {
+                                if (d <= FELISGATHER_CONVERT_RANGE + 0.01 && d < nearestDist) {
                                     nearestDist = d; nearestVictim = u; nearestCountry = country;
                                 }
                             });
@@ -5560,64 +5635,40 @@
                             nearestCountry.units = nearestCountry.units.filter(u => u !== nearestVictim);
                             nearestVictim.countryId = this.id;
                             nearestVictim.attackMoveTarget = null; // a change of ownership cancels any standing order
-                            nearestVictim.targetX = null;
-                            nearestVictim.targetY = null;
+                            nearestVictim.targetX = nearestVictim.x;
+                            nearestVictim.targetY = nearestVictim.y;
+                            nearestVictim.isInHarbor = false;
                             this.units.push(nearestVictim);
                             felisgather.hasAttacked = true;
                         }
                     });
 
-                    // Captured ships: "attack anything around them... they
-                    // attack all the earth nations only" - identical
-                    // opportunistic closestUnit-then-building-fallback
-                    // pattern the raider pack branch above uses, restricted
-                    // to Earth nations via isEarthNation() instead of
-                    // isValidRaiderTarget(). A captive that finds nothing in
-                    // range follows the nearest converter instead, so the
-                    // pack actually travels together as it grows.
+                    const captives = this.units.filter(u => u.type !== 'felisgather' && u.hp > 0);
+                    // Every captured troop attacks the player's units (including
+                    // cannons) and buildings, regardless of its old unit role.
                     captives.forEach(attacker => {
-                        if (attacker.hasAttacked || attacker.isGroundUnit() || attacker.frozenTurns > 0) return;
-                        let attacked = false;
-                        gameState.countries.some(country => {
-                            if (!isEarthNation(country)) return false;
-                            let closestUnit = null, closestDist = Infinity;
-                            country.units.forEach(u => {
-                                if (u.isGroundUnit() && u.isInHarbor) return;
-                                if (!attacker.canAttackUnit(u)) return;
-                                const d = Math.hypot(u.x - attacker.x, u.y - attacker.y);
-                                if (d < attacker.getRange() && d < closestDist) { closestUnit = u; closestDist = d; }
-                            });
-                            if (closestUnit) {
-                                if (country.isPlayer) fireLaserEffect(attacker.type, attacker.x, attacker.y, closestUnit.x, closestUnit.y);
-                                playLaserAttackSound(attacker.countryId, closestUnit.countryId);
-                                damageUnit(closestUnit, attacker.getAttackPower(), attacker.countryId);
-                                attacker.hasAttacked = true;
-                                attacked = true;
-                                return true;
+                        if (attacker.hasAttacked || attacker.frozenTurns > 0 || !player) return;
+                        const targets = player.units.filter(u => u.hp > 0 && !(u.isGroundUnit() && u.isInHarbor))
+                            .map(u => ({ kind: 'unit', object: u, x: u.x, y: u.y }));
+                        player.island.buildings.filter(b => !b.destroyed).forEach(b => targets.push({
+                            kind: 'building', object: b, x: player.island.x + b.x, y: player.island.y + b.y
+                        }));
+                        targets.sort((a, b) => Math.hypot(a.x - attacker.x, a.y - attacker.y)
+                            - Math.hypot(b.x - attacker.x, b.y - attacker.y));
+                        const target = targets[0];
+                        if (!target) return;
+                        const distance = Math.hypot(target.x - attacker.x, target.y - attacker.y);
+                        if (distance <= attacker.getRange()) {
+                            if (target.kind === 'unit') {
+                                fireLaserEffect(attacker.type, attacker.x, attacker.y, target.x, target.y);
+                                playLaserAttackSound(attacker.countryId, target.object.countryId);
+                                damageUnit(target.object, attacker.getAttackPower(), attacker.countryId);
+                            } else {
+                                target.object.takeDamage(attacker.getAttackPower(), attacker.countryId);
                             }
-                            if (attacker.canAttackBuildings()) {
-                                let nearestBuilding = null, nearestBuildingDist = Infinity;
-                                country.island.buildings.forEach(b => {
-                                    if (b.destroyed) return;
-                                    const bd = Math.hypot((country.island.x + b.x) - attacker.x, (country.island.y + b.y) - attacker.y);
-                                    if (bd < nearestBuildingDist) { nearestBuildingDist = bd; nearestBuilding = b; }
-                                });
-                                if (nearestBuilding && nearestBuildingDist < attacker.getRange()) {
-                                    nearestBuilding.takeDamage(attacker.getAttackPower(), attacker.countryId);
-                                    attacker.hasAttacked = true;
-                                    attacked = true;
-                                    return true;
-                                }
-                            }
-                            return false;
-                        });
-                        if (!attacked && converters.length > 0) {
-                            const leader = converters.reduce((best, f) =>
-                                Math.hypot(f.x - attacker.x, f.y - attacker.y) < Math.hypot(best.x - attacker.x, best.y - attacker.y) ? f : best
-                            );
-                            if (Math.hypot(leader.x - attacker.x, leader.y - attacker.y) > 80) {
-                                attacker.moveTo(leader.x + (Math.random() - 0.5) * 60, leader.y + (Math.random() - 0.5) * 60);
-                            }
+                            attacker.hasAttacked = true;
+                        } else {
+                            attacker.moveTo(target.x, target.y);
                         }
                     });
 
@@ -6985,6 +7036,11 @@
         }
         function chooseMap(mapId) {
             gameState.selectedMapId = mapId;
+            gameState.felisgatherSecondsRemaining = FELISGATHER_ARRIVAL_SECONDS;
+            if (mapId === 2) {
+                if (bgMusic) { bgMusic.pause(); bgMusic.muted = true; }
+                if (introMusic) { introMusic.pause(); introMusic.muted = true; }
+            }
             // fogOfWarEnabled itself is already up to date here - the map-
             // select screen's own #fogOfWarPreGameToggle button (see
             // toggleFogOfWar()) sets it directly the moment it's clicked,
@@ -7022,12 +7078,37 @@
             // Hide country selection and show video
             document.getElementById('startScreen').style.display = 'none';
             document.getElementById('singleMapSetup').style.display = 'none';
-            document.getElementById('videoScreen').style.display = 'block';
+            const videoScreen = document.getElementById('videoScreen');
+            const videoButton = document.getElementById('briefingVideoButton');
+            const sector3 = gameState.selectedMapId === 2;
+            videoScreen.classList.toggle('sector3Intro', sector3);
+            videoScreen.style.display = 'block';
             
-            // Auto-play video if possible
             const video = document.getElementById('briefingVideo');
+            if (sector3) {
+                video.src = 'Videos/Sector-3-1.mp4';
+                video.controls = false;
+                videoButton.style.display = 'none';
+                video.onended = closeVideo;
+            } else {
+                video.removeAttribute('src');
+                video.load();
+                video.controls = true;
+                videoButton.style.display = '';
+                videoButton.textContent = 'START GAME';
+                videoButton.onclick = closeVideo;
+                video.onended = null;
+            }
             video.play().catch(err => {
                 console.log('Auto-play prevented:', err);
+                if (sector3) {
+                    videoButton.textContent = 'PLAY VIDEO';
+                    videoButton.style.display = 'block';
+                    videoButton.onclick = () => {
+                        videoButton.style.display = 'none';
+                        video.play().catch(() => { videoButton.style.display = 'block'; });
+                    };
+                }
             });
         }
         
@@ -7110,11 +7191,13 @@
             // Hiding the video element does NOT stop it - it (and its audio) keeps playing
             // in the background forever unless explicitly paused.
             const briefingVideo = document.getElementById('briefingVideo');
+            briefingVideo.onended = null;
             briefingVideo.pause();
             briefingVideo.currentTime = 0;
 
             // Now actually start the game
             gameState.gameStarted = true;
+            if (gameState.selectedMapId === 2) gameState.felisgatherSecondsRemaining = FELISGATHER_ARRIVAL_SECONDS;
             camera.x = gameState.playerCountry.island.x;
             camera.y = gameState.playerCountry.island.y;
             enterGameplay();
@@ -7715,6 +7798,7 @@
         function showGameOver(victory, message) {
             gameState.paused = true;
             gameState.gameOver = true; // stop warning before leaving - there's nothing left to lose
+            updateFelisgatherTimerDisplay();
             document.getElementById('sweepRadar').classList.remove('visible');
             clearAutosave(); // don't offer "Continue" into a game that's already over
             if (victory) playEndgameSound(); // per direct request - only a real win, never a defeat
@@ -7836,6 +7920,7 @@
                 // chooseMap()) - purely cosmetic (which background art is showing),
                 // null for anything that never went through that screen.
                 selectedMapId: typeof gameState.selectedMapId === 'number' ? gameState.selectedMapId : null,
+                felisgatherSecondsRemaining: gameState.felisgatherSecondsRemaining,
                 // Chosen once on the map-select screen before the game starts
                 // (see chooseMap()) - round-tripped so Continue/Load reproduces
                 // the same choice instead of silently reverting to the default.
@@ -7901,6 +7986,12 @@
             // A save from before map-select existed has no selectedMapId at all -
             // falls back to the default background, same as null.
             gameState.selectedMapId = typeof saveData.selectedMapId === 'number' ? saveData.selectedMapId : null;
+            gameState.felisgatherSecondsRemaining = Number.isFinite(saveData.felisgatherSecondsRemaining)
+                ? Math.max(0, saveData.felisgatherSecondsRemaining) : FELISGATHER_ARRIVAL_SECONDS;
+            if (gameState.selectedMapId === 2) {
+                if (bgMusic) { bgMusic.pause(); bgMusic.muted = true; }
+                if (introMusic) { introMusic.pause(); introMusic.muted = true; }
+            }
             // A save from before this pre-game toggle existed has no
             // fogOfWarEnabled field at all - falls back to the original
             // default (on) rather than silently changing behavior for an old
@@ -8610,6 +8701,14 @@
             // left unclamped/untouched - same behavior as before this change.
             frameDeltaTime = Math.min(deltaTime, 0.25);
 
+            if (gameState.selectedMapId === 2 && gameState.gameStarted && !gameState.paused && !gameState.gameOver) {
+                gameState.felisgatherSecondsRemaining -= deltaTime;
+                while (gameState.felisgatherSecondsRemaining <= 0) {
+                    sendFelisgatherWave();
+                    gameState.felisgatherSecondsRemaining += FELISGATHER_ARRIVAL_SECONDS;
+                }
+                updateFelisgatherTimerDisplay();
+            }
             if (!AUTO_TURN_ENABLED || gameState.paused || !gameState.gameStarted) return;
 
             gameState.turnTimeRemaining -= deltaTime;
