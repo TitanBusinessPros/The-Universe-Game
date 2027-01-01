@@ -928,6 +928,15 @@
             font-size: 9px;
             margin-left: 5px;
         }
+        .productionQueueStatus {
+            margin: 8px 0 12px;
+            padding: 8px;
+            border: 1px solid #4b8d6d;
+            border-radius: 5px;
+            color: #bfffe0;
+            font-size: 11px;
+            line-height: 1.4;
+        }
         .star {
             position: absolute;
             background: #ffffff;
@@ -1212,6 +1221,7 @@
             
             <div id="vesselsTab" class="tab-content">
                 <h3>VESSELS:</h3>
+                <div id="vesselsProductionStatus" class="productionQueueStatus"></div>
                 <button onclick="buildUnit('deepglider')">🔷 Deepglider (50💰)</button>
                 <button onclick="buildUnit('stormbreaker')">🔷 Stormbreaker (100💰)</button>
                 <button onclick="buildUnit('wavecrusher')">🔷 Wavecrusher (150💰)</button>
@@ -1237,6 +1247,7 @@
             
             <div id="groundTab" class="tab-content">
                 <h3>GROUND FORCES:</h3>
+                <div id="groundProductionStatus" class="productionQueueStatus"></div>
                 <button onclick="buildUnit('groundpounders')">🛡️ Groundpounders (20💰)</button>
                 <button onclick="buildUnit('ironbeast')">🎖️ Ironbeast (80💰)</button>
                 <button onclick="buildUnit('boomcannon')">💣 Boomcannon (100💰)</button>
@@ -1247,6 +1258,7 @@
             
             <div id="aircraftTab" class="tab-content">
                 <h3>BASIC AIRCRAFT:</h3>
+                <div id="aircraftProductionStatus" class="productionQueueStatus"></div>
                 <button onclick="buildUnit('radar')">✈️ Radar Plane (30💰)</button>
                 <button onclick="buildUnit('thunderwing')">✈️ Thunderwing (60💰)</button>
                 <button onclick="buildUnit('blazefalcon')">✈️ Blazefalcon Fighter (40💰)</button>
@@ -2067,6 +2079,9 @@
             'cannon': 'warfactory'
         };
         const PRODUCTION_BUILDING_LABELS = { harbor: 'Harbor', marinebase: 'Marine Base', warfactory: 'War Factory' };
+        const PRODUCTION_LANE_BY_BUILDING = { harbor: 'vessels', marinebase: 'ground', warfactory: 'aircraft' };
+        const PRODUCTION_SECONDS = { vessels: 60, aircraft: 90, ground: 30 };
+        const MAX_PRODUCTION_QUEUE = 10;
         const PLANET_RADAR_COST = 250;
         const RESEARCH_LAB_COST = 100;
         const PLANET_RADAR_RANGES = [0, 1000, 2500, 5000, 10000];
@@ -3061,6 +3076,7 @@
         // step so behavior is unchanged on a typical 60Hz display - the speed
         // constants were always implicitly tuned assuming that rate.
         let frameDeltaTime = 1 / 60;
+        let realFrameDeltaTime = 1 / 60;
         // Cosmetic effects use game time so the world looks still while paused.
         let visualTime = Date.now();
 
@@ -3843,10 +3859,33 @@
             }
             draw() {
                 const screenX = (this.x - camera.x) * camera.zoom + canvas.width / 2, screenY = (this.y - camera.y) * camera.zoom + canvas.height / 2;
-                if (this.sprite && this.sprite.complete && this.sprite.naturalWidth > 0) { ctx.drawImage(this.sprite, screenX - this.size*camera.zoom/2, screenY - this.size*camera.zoom/2, this.size*camera.zoom, this.size*camera.zoom); }
-                else { const pulse = Math.sin(visualTime/300)*0.3+0.7; ctx.fillStyle = `rgba(255,0,0,${pulse})`; ctx.beginPath(); ctx.arc(screenX, screenY, this.size*camera.zoom, 0, Math.PI*2); ctx.fill();
-                ctx.strokeStyle = `rgba(255,50,50,${pulse})`; ctx.lineWidth = 2; for(let i=0;i<8;i++){const a=(i/8)*Math.PI*2;ctx.beginPath();ctx.moveTo(screenX+Math.cos(a)*this.size*camera.zoom,screenY+Math.sin(a)*this.size*camera.zoom);ctx.lineTo(screenX+Math.cos(a)*this.size*camera.zoom*1.5,screenY+Math.sin(a)*this.size*camera.zoom*1.5);ctx.stroke();} }
-                const barWidth=20,hpPercent=this.hp/this.maxHp; ctx.fillStyle="#ff0000";ctx.fillRect(screenX-barWidth/2,screenY-15,barWidth,3);ctx.fillStyle="#00ff00";ctx.fillRect(screenX-barWidth/2,screenY-15,barWidth*hpPercent,3);
+                ctx.save();
+                const radius = Math.max(3, this.size * camera.zoom);
+                if (this.sprite && this.sprite.complete && this.sprite.naturalWidth > 0) {
+                    ctx.drawImage(this.sprite, screenX - radius, screenY - radius, radius * 2, radius * 2);
+                } else {
+                    // Roufestreal mines have no sprite. Use a restrained mine marker
+                    // instead of the old animated red circle with eight star rays.
+                    ctx.fillStyle = '#202a34';
+                    ctx.strokeStyle = '#a6b3bd';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.arc(screenX, screenY, radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillStyle = '#e65d5d';
+                    ctx.beginPath();
+                    ctx.arc(screenX, screenY, Math.max(1, radius * 0.3), 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                if (this.hp < this.maxHp) {
+                    const barWidth = 16;
+                    ctx.fillStyle = '#303840';
+                    ctx.fillRect(screenX - barWidth / 2, screenY - radius - 7, barWidth, 2);
+                    ctx.fillStyle = '#e65d5d';
+                    ctx.fillRect(screenX - barWidth / 2, screenY - radius - 7, barWidth * Math.max(0, this.hp / this.maxHp), 2);
+                }
+                ctx.restore();
             }
             takeDamage(amount) { this.hp -= amount; return this.hp <= 0; }
         }
@@ -4926,6 +4965,16 @@
                 const finishingResearch = !!country.activeResearch;
                 country.updateResearch(frameDeltaTime);
                 if (finishingResearch && !country.activeResearch && country === gameState.playerCountry) updateUI();
+                const finishedUnits = country.updateProduction(realFrameDeltaTime);
+                if (country === gameState.playerCountry) {
+                    if (finishedUnits) {
+                        lifetimeStats.unitsBuilt += finishedUnits;
+                        saveLifetimeStats();
+                        updateUI();
+                    } else {
+                        updateProductionQueueUI(country);
+                    }
+                }
                 // Improved Extraction (+50%) and Deep Mining (a further tier on top of
                 // it, prereq-gated in TECH_TREE) both boost mining rate - 100 -> 150 ->
                 // 200/hour. Deep Mining requires Improved Extraction already, so this
@@ -5133,6 +5182,7 @@
                 this.resources = 2000;
                 this.resourceRate = 50;
                 this.units = [];
+                this.productionQueues = { vessels: [], aircraft: [], ground: [] };
                 this.isPlayer = isPlayer;
                 this.isCyborg = (id >= 12 && id <= 15);
                 this.isZoonester = (id === 16);
@@ -5244,6 +5294,47 @@
                 }
             }
 
+            queuedUnitCount() {
+                return Object.values(this.productionQueues).reduce((total, queue) => total + queue.length, 0);
+            }
+
+            updateProduction(dt) {
+                if (!Number.isFinite(dt) || dt <= 0) return 0;
+                let completed = 0;
+                for (const [buildingKey, lane] of Object.entries(PRODUCTION_LANE_BY_BUILDING)) {
+                    const queue = this.productionQueues[lane];
+                    // Damage stops this lane until its production building is restored.
+                    if (!queue.length || !this.island.getProductionBuilding(buildingKey)) continue;
+                    let timeLeft = dt;
+                    while (queue.length && timeLeft > 0) {
+                        const order = queue[0];
+                        const used = Math.min(timeLeft, order.remaining);
+                        order.remaining -= used;
+                        timeLeft -= used;
+                        if (order.remaining > 0.0001) break;
+                        queue.shift();
+                        this.spawnBuiltUnit(order.type);
+                        completed++;
+                    }
+                }
+                return completed;
+            }
+
+            spawnBuiltUnit(type) {
+                let spawnX, spawnY;
+                if (GROUND_UNIT_TYPES.includes(type)) {
+                    const harborPos = this.island.getHarborWorldPosition();
+                    spawnX = harborPos ? harborPos.x : this.island.x;
+                    spawnY = harborPos ? harborPos.y : this.island.y;
+                } else {
+                    const spawnDistance = this.island.size + 50;
+                    const angle = Math.random() * Math.PI * 2;
+                    spawnX = this.island.x + Math.cos(angle) * spawnDistance;
+                    spawnY = this.island.y + Math.sin(angle) * spawnDistance;
+                }
+                this.units.push(new Unit(spawnX, spawnY, type, this.id));
+            }
+
             buildUnit(type) {
                 const costs = {
                     'radar': 30, 'thunderwing': 60, 'blazefalcon': 40,
@@ -5257,35 +5348,14 @@
                     'miningship': 80
                 };
 
-                if (!this.canBuildUnit(type)) return false;
-
                 const cost = costs[type];
-                if (this.resources >= cost) {
-                    this.resources -= cost;
-                    
-                    let spawnX, spawnY;
-                    
-                    if (['groundpounders', 'ironbeast', 'boomcannon'].includes(type)) {
-                        const harborPos = this.island.getHarborWorldPosition();
-                        if (harborPos) {
-                            spawnX = harborPos.x;
-                            spawnY = harborPos.y;
-                        } else {
-                            spawnX = this.island.x;
-                            spawnY = this.island.y;
-                        }
-                    } else {
-                        const spawnDistance = this.island.size + 50;
-                        const angle = Math.random() * Math.PI * 2;
-                        spawnX = this.island.x + Math.cos(angle) * spawnDistance;
-                        spawnY = this.island.y + Math.sin(angle) * spawnDistance;
-                    }
-                    
-                    const unit = new Unit(spawnX, spawnY, type, this.id);
-                    this.units.push(unit);
-                    return true;
-                }
-                return false;
+                if (!Number.isFinite(cost) || !this.canBuildUnit(type) || this.resources < cost) return false;
+                const lane = PRODUCTION_LANE_BY_BUILDING[UNIT_BUILDING_REQUIREMENTS[type]];
+                if (type !== 'miningship' && (!lane || this.queuedUnitCount() >= MAX_PRODUCTION_QUEUE)) return false;
+                this.resources -= cost;
+                if (type === 'miningship') this.spawnBuiltUnit(type);
+                else this.productionQueues[lane].push({ type, remaining: PRODUCTION_SECONDS[lane] });
+                return true;
             }
 
             // Defense Cannon (2026-09-12, per direct request) - deliberately
@@ -5857,7 +5927,9 @@
                     // Ground troop types are excluded from the rush pool - they can't fly
                     // there on their own (see isGroundUnit()/Harbor system), so building one
                     // wouldn't get anything moving any sooner, just spend the resources.
-                    const hasAttacker = this.units.some(u => BUILDING_ATTACKER_TYPES.includes(u.type) && !u.isGroundUnit() && u.hp > 0);
+                    const hasAttacker = this.units.some(u => BUILDING_ATTACKER_TYPES.includes(u.type) && !u.isGroundUnit() && u.hp > 0)
+                        || Object.values(this.productionQueues).some(queue => queue.some(order =>
+                            BUILDING_ATTACKER_TYPES.includes(order.type) && !GROUND_UNIT_TYPES.includes(order.type)));
                     if (!hasAttacker && this.resources >= 50) {
                         // Alien-only types excluded too (see ALIEN_ONLY_UNIT_TYPES'
                         // own comment) - canBuildUnit() would say yes (no building-
@@ -7282,9 +7354,15 @@
                 alert(`${label} destroyed - it must be standing to build this unit.`);
                 return;
             }
+            if (type !== 'miningship' && gameState.playerCountry.queuedUnitCount() >= MAX_PRODUCTION_QUEUE) {
+                alert(`Production queue full (${MAX_PRODUCTION_QUEUE} units).`);
+                return;
+            }
             if (gameState.playerCountry.buildUnit(type)) {
-                lifetimeStats.unitsBuilt++;
-                saveLifetimeStats();
+                if (type === 'miningship') {
+                    lifetimeStats.unitsBuilt++;
+                    saveLifetimeStats();
+                }
                 updateUI();
             } else {
                 alert('Not enough resources!');
@@ -7923,6 +8001,8 @@
                     raiderPatrolTargetId: c.raiderPatrolTargetId,
                     researchedTech: Array.from(c.researchedTech),
                     activeResearch: c.activeResearch,
+                    productionQueues: Object.fromEntries(Object.entries(c.productionQueues).map(([lane, queue]) =>
+                        [lane, queue.map(order => ({ type: order.type, remaining: order.remaining }))])),
                     // Fog of war (2026-09-04) - real bug found while investigating a
                     // direct report that explored planets weren't staying revealed:
                     // save/load never touched this field at all, so any save/load
@@ -8053,6 +8133,17 @@
                 const country = gameState.countries[idx];
                 if (!country) return;
                 country.resources = savedCountry.resources;
+                country.productionQueues = { vessels: [], aircraft: [], ground: [] };
+                for (const lane of Object.keys(PRODUCTION_SECONDS)) {
+                    const savedQueue = savedCountry.productionQueues && savedCountry.productionQueues[lane];
+                    if (!Array.isArray(savedQueue)) continue;
+                    for (const order of savedQueue) {
+                        if (country.queuedUnitCount() >= MAX_PRODUCTION_QUEUE) break;
+                        if (!order || PRODUCTION_LANE_BY_BUILDING[UNIT_BUILDING_REQUIREMENTS[order.type]] !== lane || order.type === 'miningship') continue;
+                        country.productionQueues[lane].push({ type: order.type,
+                            remaining: Number.isFinite(order.remaining) ? Math.max(0, Math.min(PRODUCTION_SECONDS[lane], order.remaining)) : PRODUCTION_SECONDS[lane] });
+                    }
+                }
                 country.cyborgTurnCounter = savedCountry.cyborgTurnCounter || 0;
                 country.zoonesterTurnCounter = savedCountry.zoonesterTurnCounter || 0;
                 country.roufestrealTurnCounter = savedCountry.roufestrealTurnCounter || 0;
@@ -8683,6 +8774,7 @@
             // single update() call. The turn countdown below is intentionally
             // left unclamped/untouched - same behavior as before this change.
             frameDeltaTime = Math.min(deltaTime, 0.25);
+            realFrameDeltaTime = Math.max(0, deltaTime);
 
             if (gameState.selectedMapId === 2 && gameState.gameStarted && !gameState.paused && !gameState.gameOver) {
                 gameState.felisgatherSecondsRemaining -= deltaTime;
@@ -8791,6 +8883,7 @@
                         gameState.countries.forEach(enemyCountry => {
                             if (enemyCountry.id !== unit.countryId) {
                                 enemyCountry.units.forEach(enemyUnit => {
+                                    if (enemyUnit.hp <= 0 || enemyUnit.isGroundUnit()) return;
                                     const dx = enemyUnit.x - unit.x;
                                     const dy = enemyUnit.y - unit.y;
                                     const dist = Math.sqrt(dx * dx + dy * dy);
@@ -8813,6 +8906,25 @@
             });
         }
 
+        function updateProductionQueueUI(country) {
+            if (!country) return;
+            const total = country.queuedUnitCount();
+            const labels = { vessels: 'Vessels', aircraft: 'Aircraft', ground: 'Ground' };
+            const buildings = { vessels: 'harbor', aircraft: 'warfactory', ground: 'marinebase' };
+            for (const lane of Object.keys(PRODUCTION_SECONDS)) {
+                const el = document.getElementById(`${lane}ProductionStatus`);
+                if (!el) continue;
+                const queue = country.productionQueues[lane];
+                const building = country.island.getProductionBuilding(buildings[lane]);
+                const current = queue[0];
+                const progress = current
+                    ? `${current.type} ${formatTime(Math.ceil(current.remaining))} remaining${building ? '' : ' (paused: building destroyed)'}`
+                    : 'Idle';
+                const report = `Queue ${total}/${MAX_PRODUCTION_QUEUE} total · ${labels[lane]}: ${Math.max(0, queue.length - 1)} waiting · ${progress} · ${PRODUCTION_SECONDS[lane]}s per unit`;
+                if (el.textContent !== report) el.textContent = report;
+            }
+        }
+
         function updateUI() {
             const country = gameState.playerCountry;
             document.getElementById('countryTitle').textContent = `${country.name}`;
@@ -8827,6 +8939,7 @@
             });
 
             const counts = country.countUnits();
+            updateProductionQueueUI(country);
             
             let infoHtml = `
                 <div class="stat"><strong>Turn:</strong> ${gameState.turn}</div>

@@ -153,6 +153,7 @@
     "updateFelisgatherTimerDisplay",
     "updateFogOfWar",
     "updateMiningAndResearch",
+    "updateProductionQueueUI",
     "updateRadarContacts",
     "updateSpaceElements",
     "updateSweepRadar",
@@ -231,11 +232,14 @@
       "countUnits",
       "defenseGunAttack",
       "launchAttackWaves",
+      "queuedUnitCount",
       "rebuildPlanetCannon",
       "repairBuildings",
       "resetAttacks",
       "runAiEconomy",
+      "spawnBuiltUnit",
       "startResearch",
+      "updateProduction",
       "updateResearch"
     ]
   }

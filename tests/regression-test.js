@@ -302,6 +302,7 @@ check("aiTurn()'s build-type pick is weighted toward BUILDING_ATTACKER_TYPES, no
     for (let i = 0; i < SAMPLE_TURNS; i++) {
         country.resources = 1000000; // don't let resources run out across samples
         country.aiTurn();
+        country.updateProduction(10000);
         built.push(...country.units.map(u => u.type));
         country.units = []; // isolate each sample - don't let unit count itself affect later hunt/build decisions
     }
@@ -337,6 +338,7 @@ check("aiTurn() guarantees an independently-mobile BUILDING_ATTACKER_TYPES unit 
     vm.runInContext('AI_BUILD_CHANCE = 0.0001;', context); // the normal roll should never fire here
     rival.aiTurn();
     vm.runInContext('AI_BUILD_CHANCE = DIFFICULTY_PRESETS.normal.build;', context);
+    rival.updateProduction(90);
 
     const attacker = rival.units.find(u => BUILDING_ATTACKER_TYPES.includes(u.type) && !u.isGroundUnit());
     if (!attacker) problems.push(`expected a guaranteed independently-mobile attacker despite AI_BUILD_CHANCE being effectively zero, got units: ${JSON.stringify(rival.units.map(u => u.type))}`);
@@ -547,21 +549,24 @@ check('AI hunt-targeting can pick a non-active human seat as its assigned rival,
     gameState.campaignActive = false;
     countryAI.attackTargetIds = [1]; // assigned to hunt the non-active human, B
 
-    const aiUnit = new Unit(-2900, -2900, 'stormbreaker', 2);
-    countryAI.units.push(aiUnit);
-
-    let sawTargetOtherThanActiveSeat = false;
-    for (let i = 0; i < 300 && !sawTargetOtherThanActiveSeat; i++) {
-        countryAI.aiTurn();
-        // huntApproachPosition/buildingApproachPosition aim near the target
-        // island - closer to islandB (3000,3000) than islandA (0,0) means the
-        // AI targeted the non-active human, not just gameState.playerCountry.
+    // Attack waves now require three ships, so give the AI a complete wave.
+    const aiUnits = Array.from({ length: 3 }, (_, i) => new Unit(-2900 + i * 10, -2900, 'stormbreaker', 2));
+    countryAI.units.push(...aiUnits);
+    countryAI.aiTurn();
+    const sawTargetOtherThanActiveSeat = aiUnits.some(aiUnit => {
         const distToB = Math.hypot(aiUnit.targetX - islandB.x, aiUnit.targetY - islandB.y);
         const distToA = Math.hypot(aiUnit.targetX - islandA.x, aiUnit.targetY - islandA.y);
-        if (distToB < distToA) sawTargetOtherThanActiveSeat = true;
-    }
+        return aiUnit.attackWaveTargetId === countryB.id && distToB < distToA;
+    });
     if (!sawTargetOtherThanActiveSeat) {
-        return ['AI never targeted the non-active human (OtherHuman) across 300 tries - hunt-targeting may still be hardcoded to gameState.playerCountry alone'];
+        return ['AI did not send its complete attack wave toward the assigned non-active human (OtherHuman)'];
+    }
+    for (const approachName of ['huntApproachPosition', 'buildingApproachPosition']) {
+        const approach = vm.runInContext(approachName, context)(islandB);
+        const distance = Math.hypot(approach.x - islandB.x, approach.y - islandB.y);
+        if (distance < islandB.collisionSize + 15 || distance > islandB.collisionSize + 55) {
+            return [`${approachName} did not aim just outside the assigned island`];
+        }
     }
     return [];
 });
@@ -2144,9 +2149,9 @@ check('buildUnit() (the global wrapper) refuses to spend resources or spawn a un
 
     gameState.paused = false;
     buildUnit('deepglider');
-    if (country.units.length !== startUnitCount + 1) {
-        problems.push('expected buildUnit to succeed normally once unpaused');
-    }
+    if (country.queuedUnitCount() !== 1 || country.units.length !== startUnitCount) problems.push('expected an unpaused click to queue a unit, without spawning it early');
+    country.updateProduction(60);
+    if (country.units.length !== startUnitCount + 1) problems.push('expected the queued unit after its 60-second build');
 
     gameState.paused = false; // restore for later checks
     return problems;
@@ -7760,7 +7765,7 @@ check('newGame() and the post-campaign "RETURN TO MENU" button both set gameOver
 //    movement, mining/research income, and the turn countdown itself all
 //    have to freeze too, not just whatever the player explicitly clicks.
 
-check('gameLoop() freezes unit movement, mining income/research progress, and the turn countdown while paused - then resumes once unpaused', () => {
+check('gameLoop() freezes movement, mining, research, production, and the turn countdown while paused - then resumes', () => {
     const problems = [];
     const island = new Island(0, 0, 1);
     const country = new Country(0, 'FrozenWorld', '#00ff00', island, true);
@@ -7786,7 +7791,9 @@ check('gameLoop() freezes unit movement, mining income/research progress, and th
     country.resources = 1000;
     country.buildResearchLab();
     country.startResearch('mining_ops');
+    country.buildUnit('deepglider');
     const researchRemainingBefore = country.activeResearch.remaining;
+    const productionRemainingBefore = country.productionQueues.vessels[0].remaining;
     const islandAngleBefore = island.rotationAngle;
     const visualTimeBefore = vm.runInContext('visualTime', context);
     gameState.turnTimeRemaining = TURN_TIME_SECONDS;
@@ -7800,6 +7807,7 @@ check('gameLoop() freezes unit movement, mining income/research progress, and th
     if (!country.activeResearch || country.activeResearch.remaining !== researchRemainingBefore) {
         problems.push(`expected research's time-remaining unchanged while paused, went from ${researchRemainingBefore} to ${country.activeResearch && country.activeResearch.remaining}`);
     }
+    if (country.productionQueues.vessels[0]?.remaining !== productionRemainingBefore) problems.push('expected production to stop while paused');
     if (gameState.turnTimeRemaining !== TURN_TIME_SECONDS) problems.push(`expected the turn countdown frozen while paused, got ${gameState.turnTimeRemaining}`);
     if (island.rotationAngle !== islandAngleBefore) problems.push('expected planet rotation to freeze while paused');
     if (vm.runInContext('visualTime', context) !== visualTimeBefore) problems.push('expected cosmetic animation time to freeze while paused');
@@ -7811,6 +7819,7 @@ check('gameLoop() freezes unit movement, mining income/research progress, and th
 
     if (mover.x === 0 && mover.y === 0) problems.push('expected the unit to actually resume moving once unpaused (sanity check the harness can detect movement at all)');
     if (miner.miningCargo <= 0) problems.push('expected mining to resume after unpausing');
+    if (country.productionQueues.vessels[0]?.remaining >= productionRemainingBefore) problems.push('expected production to resume after unpausing');
     if (island.rotationAngle === islandAngleBefore) problems.push('expected planet rotation to resume');
     if (document.getElementById('gameContainer').classList.contains('paused')) problems.push('expected decorative CSS animation to resume');
 
@@ -8273,6 +8282,83 @@ check('Planet Radar detects enemies at 1,000/2,500/5,000/10,000 range after paid
     oldSave.countries[0].buildings = oldSave.countries[0].buildings.filter(b => b.name !== 'Planet Radar');
     applySaveData(oldSave);
     if (restored.island.buildings.some(b => b.name === 'Planet Radar')) problems.push('loading a save without radar kept a newer radar building');
+    return problems;
+});
+
+check('production lanes charge at order time, complete at their own rates, and pause with a destroyed building', () => {
+    const problems = [];
+    const country = new Country(0, 'ProductionTest', '#ff0000', new Island(0, 0, 0), true);
+    gameState.countries = [country];
+    gameState.playerCountry = country;
+    country.resources = 2000;
+    for (const type of ['deepglider', 'deepglider', 'groundpounders', 'radar']) {
+        if (!country.buildUnit(type)) problems.push(`${type} was not queued`);
+    }
+    if (country.resources !== 1850 || country.queuedUnitCount() !== 4 || country.units.length !== 0) {
+        problems.push('orders did not charge immediately or spawned before their build time');
+    }
+    if (country.updateProduction(29) !== 0 || country.units.length !== 0) problems.push('a unit completed before 30 seconds');
+    if (country.updateProduction(1) !== 1 || country.units[0]?.type !== 'groundpounders') problems.push('ground unit did not complete at 30 seconds');
+    const harborPos = country.island.getHarborWorldPosition();
+    if (country.units[0]?.x !== harborPos.x || country.units[0]?.y !== harborPos.y) problems.push('ground unit did not spawn at the harbor');
+    const harbor = country.island.getHarbor();
+    harbor.destroyed = true;
+    if (country.updateProduction(60) !== 1 || country.units[1]?.type !== 'radar') problems.push('aircraft lane did not finish independently');
+    if (country.productionQueues.vessels[0]?.remaining !== 30) problems.push('destroyed Harbor did not pause its vessel lane');
+    harbor.destroyed = false;
+    if (country.updateProduction(90) !== 2 || country.queuedUnitCount() !== 0) problems.push('vessel lane did not resume and finish both queued ships');
+    if (country.units.map(u => u.type).join(',') !== 'groundpounders,radar,deepglider,deepglider') problems.push('units completed in the wrong order');
+    return problems;
+});
+
+check('production queue caps at ten, while mining ships still spawn immediately', () => {
+    const problems = [];
+    const country = new Country(0, 'QueueLimitTest', '#ff0000', new Island(0, 0, 0), true);
+    country.resources = 2000;
+    for (let i = 0; i < 10; i++) if (!country.buildUnit('deepglider')) problems.push(`order ${i + 1} was rejected`);
+    const resourcesAfterTen = country.resources;
+    if (country.buildUnit('radar') || country.resources !== resourcesAfterTen) problems.push('an eleventh order was accepted or charged');
+    country.researchedTech.add('mining_ops');
+    if (!country.buildUnit('miningship') || country.units[0]?.type !== 'miningship' || country.queuedUnitCount() !== 10) {
+        problems.push('mining ship did not spawn immediately outside the queue');
+    }
+    country.updateProduction(60);
+    if (country.queuedUnitCount() !== 9 || !country.buildUnit('radar')) problems.push('a completed order did not free a queue slot');
+    const beforeDirectSpawn = country.units.length;
+    country.spawnBuiltUnit('groundpounders');
+    if (country.units.length !== beforeDirectSpawn + 1 || country.units.at(-1)?.type !== 'groundpounders' ||
+        country.queuedUnitCount() !== 10) problems.push('spawnBuiltUnit did not add the requested unit without changing the queue');
+    return problems;
+});
+
+check('production progress and queue status survive save/load, including older saves without queues', () => {
+    const problems = [];
+    const country = new Country(0, 'QueueSaveTest', '#ff0000', new Island(0, 0, 0), true);
+    gameState.countries = [country];
+    gameState.playerCountry = country;
+    country.buildUnit('deepglider');
+    country.buildUnit('radar');
+    country.updateProduction(20);
+    const saved = buildSaveData();
+    const restored = new Country(0, 'QueueSaveTest', '#ff0000', new Island(0, 0, 0), true);
+    gameState.countries = [restored];
+    gameState.playerCountry = restored;
+    applySaveData(saved);
+    if (restored.queuedUnitCount() !== 2 || restored.productionQueues.vessels[0]?.remaining !== 40 ||
+        restored.productionQueues.aircraft[0]?.remaining !== 70) problems.push('queue progress was lost on load');
+    const updateProductionQueueUI = vm.runInContext('updateProductionQueueUI', context);
+    updateProductionQueueUI(restored);
+    const vesselStatus = document.getElementById('vesselsProductionStatus')?.textContent || '';
+    if (!vesselStatus.includes('2/10') || !vesselStatus.includes('40') || !vesselStatus.includes('0 waiting')) {
+        problems.push('vessel tab does not show queue capacity and active progress');
+    }
+    restored.island.getHarbor().destroyed = true;
+    updateProductionQueueUI(restored);
+    if (!document.getElementById('vesselsProductionStatus')?.textContent.includes('paused: building destroyed')) problems.push('queue status did not show a destroyed Harbor');
+    const oldSave = buildSaveData();
+    delete oldSave.countries[0].productionQueues;
+    applySaveData(oldSave);
+    if (restored.queuedUnitCount() !== 0) problems.push('an older save without queue data did not load with empty queues');
     return problems;
 });
 
