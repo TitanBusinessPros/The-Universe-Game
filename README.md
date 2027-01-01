@@ -39,7 +39,10 @@ file.
   own queue, with a shared limit of 10 queued units per country. Costs are paid
   when an order is placed; a destroyed building pauses its queue until restored.
   The production tabs show current progress, and save files preserve it.
-  Mining Ships spawn immediately after purchase so they can start collecting.
+  The same wait applies to regular AI nations and Cyborg, Zoonester, and
+  Roufestreal planets. Mining Ships spawn immediately after purchase for every
+  country so they can start collecting. Sector 2 raider packs are starting map
+  enemies; Sector 3 Felisgather waves are separate timed map events.
 - **Pause** ("⏸️ PAUSE GAME" / "▶️ RESUME GAME" buttons in INFO and the
   in-game controls) — single-player Standard Game
   and Campaign only (not hot-seat, since mining/research share one

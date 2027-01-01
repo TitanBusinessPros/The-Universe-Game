@@ -2058,14 +2058,14 @@
         // Country.canBuildUnit()) can no longer produce anything mapped to it, until it's
         // rebuilt (there's currently no rebuild path - destruction is permanent, matching
         // how every other building already behaves). Every buildable unit type (i.e.
-        // every key in buildUnit()'s costs map) must appear here exactly once - the alien-
-        // only special units (cyborgdreadnought/zoonparasite/roufestreal) are spawned
-        // directly by aiTurn(), never through buildUnit(), so they're intentionally absent.
+        // every key in buildUnit()'s costs map) and every planet-produced alien ship
+        // must appear here so they all obey the same production queue and building gate.
         const UNIT_BUILDING_REQUIREMENTS = {
             // Vessels - dock at the Harbor
             'deepglider': 'harbor', 'stormbreaker': 'harbor', 'wavecrusher': 'harbor',
             'skyfortress': 'harbor', 'tidebreaker': 'harbor', 'whisperwind': 'harbor',
             'cargohauler': 'harbor', 'miningship': 'harbor',
+            'cyborgdreadnought': 'harbor', 'zoonparasite': 'harbor', 'roufestreal': 'harbor',
             // Ground troops - trained at the Marine Base
             'groundpounders': 'marinebase', 'ironbeast': 'marinebase', 'boomcannon': 'marinebase',
             // Aircraft - built at the War Factory
@@ -2082,6 +2082,7 @@
         const PRODUCTION_LANE_BY_BUILDING = { harbor: 'vessels', marinebase: 'ground', warfactory: 'aircraft' };
         const PRODUCTION_SECONDS = { vessels: 60, aircraft: 90, ground: 30 };
         const MAX_PRODUCTION_QUEUE = 10;
+        const ALIEN_PLANET_UNIT_COSTS = { cyborgdreadnought: 250, zoonparasite: 120, roufestreal: 180 };
         const PLANET_RADAR_COST = 250;
         const RESEARCH_LAB_COST = 100;
         const PLANET_RADAR_RANGES = [0, 1000, 2500, 5000, 10000];
@@ -2197,13 +2198,9 @@
         // just above - a single source of truth so the two can never drift apart.
         const GROUND_UNIT_TYPES = ['groundpounders', 'ironbeast', 'boomcannon'];
 
-        // Every unit type an alien faction spawns directly from its own
-        // aiTurn() branch, never through buildUnit()/canBuildUnit() - a
-        // regular nation's build rolls must never pick one of these just
-        // because it happens to also appear in BUILDING_ATTACKER_TYPES (see
-        // that rush-build filter's own comment: canBuildUnit() would say yes,
-        // since there's no UNIT_BUILDING_REQUIREMENTS entry to gate it, but
-        // buildUnit() has no cost entry for these and silently no-ops).
+        // Alien-only units stay out of regular nations' build rolls. The three
+        // planet-produced types use buildAlienUnit() and the shared vessel queue;
+        // the roaming factions are fixed map encounters, not planet production.
         const ALIEN_ONLY_UNIT_TYPES = ['cyborgdreadnought', 'zoonparasite', 'roufestreal', 'vrekthul', 'zhanqorr', 'krallosith', 'felisgather'];
 
         // ===================================================================
@@ -5383,13 +5380,12 @@
                 return true;
             }
 
-            buildAlienUnit(type, cost) {
-                if (!this.island.buildings.some(b => !b.destroyed) || this.resources < cost) return false;
+            buildAlienUnit(type) {
+                const cost = ALIEN_PLANET_UNIT_COSTS[type];
+                if (!Number.isFinite(cost) || !this.canBuildUnit(type) || this.resources < cost ||
+                    this.queuedUnitCount() >= MAX_PRODUCTION_QUEUE) return false;
                 this.resources -= cost;
-                const angle = Math.random() * Math.PI * 2;
-                const distance = this.island.size + 50;
-                this.units.push(new Unit(this.island.x + Math.cos(angle) * distance,
-                    this.island.y + Math.sin(angle) * distance, type, this.id));
+                this.productionQueues.vessels.push({ type, remaining: PRODUCTION_SECONDS.vessels });
                 return true;
             }
 
@@ -5738,9 +5734,10 @@
                     
                     const activeBuildings = this.island.buildings.filter(b => !b.destroyed);
                     
-                    // Produce 1 Zoon Parasite every 7 turns, paid from this planet's gold.
+                    // Order 1 Zoon Parasite every 7 turns; it uses the same paid,
+                    // 60-second Harbor queue as every other vessel.
                     if (this.zoonesterTurnCounter >= 7 && activeBuildings.length > 0) {
-                        if (this.buildAlienUnit('zoonparasite', 120)) this.zoonesterTurnCounter = 0;
+                        if (this.buildAlienUnit('zoonparasite')) this.zoonesterTurnCounter = 0;
                     }
                     this.launchAttackWaves();
                     
@@ -5790,7 +5787,7 @@
                     const activeBuildings = this.island.buildings.filter(b => !b.destroyed);
                     
                     if (this.roufestrealTurnCounter >= 3 && activeBuildings.length > 0) {
-                        if (this.buildAlienUnit('roufestreal', 180)) this.roufestrealTurnCounter = 0;
+                        if (this.buildAlienUnit('roufestreal')) this.roufestrealTurnCounter = 0;
                     }
                     this.launchAttackWaves();
                     
@@ -5835,7 +5832,7 @@
                     const activeBuildings = this.island.buildings.filter(b => !b.destroyed);
                     
                     if (this.cyborgTurnCounter >= 5 && activeBuildings.length > 0) {
-                        if (this.buildAlienUnit('cyborgdreadnought', 250)) this.cyborgTurnCounter = 0;
+                        if (this.buildAlienUnit('cyborgdreadnought')) this.cyborgTurnCounter = 0;
                     }
                     this.launchAttackWaves();
                     

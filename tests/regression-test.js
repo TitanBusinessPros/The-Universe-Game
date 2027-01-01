@@ -2025,10 +2025,70 @@ check('planet based alien AI uses paid research, mining, planetary defenses and 
     for (let i = 0; i < 50 && !alien.units.some(u => u.type === 'cannon'); i++) alien.runAiEconomy();
     if (!alien.units.some(u => u.type === 'cannon')) problems.push('alien did not build a Defense Cannon');
     const beforeShip = alien.resources;
-    if (!alien.buildAlienUnit('cyborgdreadnought', 250) || alien.resources !== beforeShip - 250)
-        problems.push('alien ship production did not cost gold');
+    if (!alien.buildAlienUnit('cyborgdreadnought') || alien.resources !== beforeShip - 250 ||
+        alien.productionQueues.vessels[0]?.type !== 'cyborgdreadnought' ||
+        alien.units.some(u => u.type === 'cyborgdreadnought'))
+        problems.push('alien ship was not paid for and queued without spawning early');
     alien.resources = 0;
-    if (alien.buildAlienUnit('cyborgdreadnought', 250)) problems.push('alien built a ship without gold');
+    if (alien.buildAlienUnit('cyborgdreadnought')) problems.push('alien built a ship without gold');
+    return problems;
+});
+
+check('all alien planets queue special ships for the same 60 seconds as other vessels', () => {
+    const problems = [];
+    const factions = [
+        { id: 12, type: 'cyborgdreadnought', counter: 'cyborgTurnCounter', threshold: 5, cost: 250 },
+        { id: 16, type: 'zoonparasite', counter: 'zoonesterTurnCounter', threshold: 7, cost: 120 },
+        { id: 18, type: 'roufestreal', counter: 'roufestrealTurnCounter', threshold: 3, cost: 180 },
+    ];
+    for (const { id, type, counter, threshold, cost } of factions) {
+        const alien = new Country(id, type, '#0ff', new Island(0, 0, 12), false);
+        if (type === 'roufestreal') alien.isRoufestreal = true;
+        gameState.countries = [alien];
+        gameState.campaignActive = false;
+        alien.resources = 10000;
+        alien[counter] = threshold - 1;
+        const before = alien.resources;
+        try { alien.aiTurn(); } catch (error) { problems.push(`${type} AI turn crashed: ${error.stack}`); continue; }
+        if (alien.productionQueues.vessels[0]?.type !== type || alien.units.some(u => u.type === type) ||
+            alien.resources > before - cost || alien[counter] !== 0) {
+            problems.push(`${type} did not place a paid order instead of spawning on its AI turn`);
+        }
+        alien.updateProduction(59);
+        if (alien.units.some(u => u.type === type)) problems.push(`${type} spawned before its 60-second build time`);
+        alien.updateProduction(1);
+        if (!alien.units.some(u => u.type === type)) problems.push(`${type} did not spawn after its 60-second build time`);
+    }
+    return problems;
+});
+
+check('alien ship production obeys Harbor damage, queue capacity, and save/load progress', () => {
+    const problems = [];
+    const player = new Country(0, 'Player', '#fff', new Island(1000, 0, 0), true);
+    const alien = new Country(12, 'Cyborg', '#0ff', new Island(0, 0, 12), false);
+    gameState.countries = [player, alien];
+    gameState.playerCountry = player;
+    alien.resources = 10000;
+    const harbor = alien.island.getHarbor();
+    harbor.destroyed = true;
+    const before = alien.resources;
+    if (alien.buildAlienUnit('cyborgdreadnought') || alien.resources !== before) problems.push('destroyed Harbor accepted an alien ship order');
+    harbor.destroyed = false;
+    for (let i = 0; i < 10; i++) if (!alien.buildAlienUnit('cyborgdreadnought')) problems.push(`alien order ${i + 1} was rejected`);
+    const afterTen = alien.resources;
+    if (alien.buildAlienUnit('cyborgdreadnought') || alien.resources !== afterTen) problems.push('alien bypassed the shared 10-order queue limit');
+    alien.updateProduction(20);
+    const saved = buildSaveData();
+    const restoredPlayer = new Country(0, 'Player', '#fff', new Island(1000, 0, 0), true);
+    const restoredAlien = new Country(12, 'Cyborg', '#0ff', new Island(0, 0, 12), false);
+    gameState.countries = [restoredPlayer, restoredAlien];
+    gameState.playerCountry = restoredPlayer;
+    applySaveData(saved);
+    if (restoredAlien.queuedUnitCount() !== 10 || restoredAlien.productionQueues.vessels[0]?.remaining !== 40) {
+        problems.push('alien queue or partial progress was lost during save/load');
+    }
+    restoredAlien.updateProduction(40);
+    if (restoredAlien.units.filter(u => u.type === 'cyborgdreadnought').length !== 1) problems.push('restored alien order did not finish on time');
     return problems;
 });
 
